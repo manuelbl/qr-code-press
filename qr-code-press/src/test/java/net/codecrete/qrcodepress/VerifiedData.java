@@ -12,7 +12,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.List;
@@ -236,16 +235,16 @@ final class VerifiedData {
     /**
      * Builds the segments the exporter encoded the specified payload text as.
      * <p>
-     * The exporter calls {@link DataSegment#fromText(String, Eci, Charset, int, KanjiStrategy)}
-     * with the default version {@link VerifiedDataExport#SEGMENT_VERSION}.
+     * The exporter calls {@link SegmentTestSupport#segmentText(String, Eci, int)} with the version
+     * {@link VerifiedDataExport#SEGMENT_VERSION}.
      * </p>
      *
      * @param textIndex the index of the text
      * @return the segments
      */
     static List<DataSegment> segments(int textIndex) {
-        return SEGMENTS.computeIfAbsent(textIndex, index -> List.copyOf(DataSegment.fromText(
-                text(index), eci(index), null, SEGMENT_VERSION, KanjiStrategy.AUTOMATIC)));
+        return SEGMENTS.computeIfAbsent(textIndex, index -> List.copyOf(SegmentTestSupport.segmentText(
+                text(index), eci(index), SEGMENT_VERSION)));
     }
 
     // endregion

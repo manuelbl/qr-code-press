@@ -70,10 +70,9 @@ class VerifiedDataTest {
     @MethodSource("cases")
     @DisplayName("QR code matches verified data, build from the text alone")
     void matchesVerifiedDataFromText(VerifiedData.QrCodeCase testCase) {
-        // The text path builds its segments for the largest acceptable version, whereas the
-        // exporter built them for the default version (20). That is the same
-        // segmentation for every one of these texts — where it were not, the character count
-        // indicators would differ in width and this test would say so.
+        // The text path compacts per indicator band, whereas the exporter compacted once, at
+        // version 20. That is the same segmentation for every one of these texts — where it were
+        // not, the character count indicators would differ in width and this test would say so.
         var qrCode = QrCode.builder()
                 .text(VerifiedData.text(testCase.textIndex()))
                 .eci(VerifiedData.eci(testCase.textIndex()))

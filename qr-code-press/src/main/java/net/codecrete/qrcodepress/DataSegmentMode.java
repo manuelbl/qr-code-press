@@ -153,8 +153,8 @@ public enum DataSegmentMode {
 
     private final int modeIndicator;
 
-    // The width (in bits) of the character count indicator for each of the version groups
-    // 1-9, 10-26 and 27-40, or null if the mode has no character count indicator.
+    // The width (in bits) of the character count indicator for each indicator band
+    // (see QrCodeParameters.indicatorBand), or null if the mode has no character count indicator.
     private final int[] countIndicatorWidths;
 
     DataSegmentMode(int modeIndicator, int[] countIndicatorWidths) {
@@ -190,8 +190,9 @@ public enum DataSegmentMode {
      * @return the width, in bits, or 0 if this mode has no character count indicator
      */
     int countIndicatorLength(int version) {
-        // The version groups 1-9, 10-26 and 27-40 map to the indexes 0, 1 and 2.
-        return countIndicatorWidths != null ? countIndicatorWidths[(version + 7) / 17] : 0;
+        return countIndicatorWidths != null
+                ? countIndicatorWidths[QrCodeParameters.indicatorBand(version)]
+                : 0;
     }
 
     /**

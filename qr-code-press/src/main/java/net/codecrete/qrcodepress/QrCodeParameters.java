@@ -56,6 +56,39 @@ final class QrCodeParameters {
 
     // endregion
 
+    // region Indicator bands
+
+    /** The number of indicator bands. */
+    static final int INDICATOR_BAND_COUNT = 3;
+
+    /**
+     * Returns the indicator band of the given version: 0 for versions 1&ndash;9, 1 for
+     * 10&ndash;26 and 2 for 27&ndash;40.
+     * <p>
+     * The versions of a band share the widths of the character count indicators (table 3), and
+     * this is the one place the band edges are stated.
+     * </p>
+     *
+     * @param version the version (1&ndash;40)
+     * @return the band (0&ndash;2)
+     */
+    static int indicatorBand(int version) {
+        return (version + 7) / 17;
+    }
+
+    /**
+     * Returns the highest version of the given indicator band.
+     *
+     * @param band the band (0&ndash;2)
+     * @return the version (9, 26 or 40)
+     */
+    static int lastVersionOfBand(int band) {
+        // the inverse of indicatorBand
+        return Math.min(17 * band + 9, MAX_VERSION);
+    }
+
+    // endregion
+
     // region Capacity
 
     /**
@@ -68,6 +101,18 @@ final class QrCodeParameters {
      */
     static int dataCodewordCapacity(int version, int ecc) {
         return DATA_CODEWORD_CAPACITY[ecc][version - 1];
+    }
+
+    /**
+     * Returns the number of data bits a QR code of the given version and error correction level
+     * holds.
+     *
+     * @param version the version (1&ndash;40)
+     * @param ecc     the error correction level (0&ndash;3 = L/M/Q/H)
+     * @return the capacity, in bits
+     */
+    static int dataBitCapacity(int version, int ecc) {
+        return 8 * dataCodewordCapacity(version, ecc);
     }
 
     // See table 7 "Number of symbol characters and input data capacity for QR Code"

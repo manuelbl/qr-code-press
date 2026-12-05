@@ -308,7 +308,7 @@ public final class QrCodeBuilder {
      *                               at the error correction level
      */
     public QrCode build() {
-        return encode(resolveSegments(), null);
+        return encode(plan(), null);
     }
 
     /**
@@ -324,17 +324,25 @@ public final class QrCodeBuilder {
      *                               at the error correction level
      */
     public EncodingInfo buildWithDiagnostics() {
-        var dataSegments = resolveSegments();
+        var plan = plan();
         var penalties = new PenaltyScore[MatrixEncoder.PATTERN_COUNT];
-        var qrCode = encode(dataSegments, penalties);
-        return new EncodingInfo(qrCode, List.of(penalties), List.copyOf(dataSegments));
+        var qrCode = encode(plan, penalties);
+        return new EncodingInfo(qrCode, List.of(penalties), List.copyOf(plan.segments()));
     }
 
-    private QrCode encode(List<DataSegment> dataSegments, PenaltyScore[] penalties) {
-        var plan = VersionPlanner.plan(dataSegments, options.ecc(), options.minVersion(), options.maxVersion(),
+    /**
+     * Plans the segments, version and error correction level of the payload.
+     *
+     * @return the plan
+     */
+    private VersionPlanner.Plan plan() {
+        return VersionPlanner.plan(segmentSource(), options.ecc(), options.minVersion(), options.maxVersion(),
                 options.boostErrorCorrection());
+    }
+
+    private QrCode encode(VersionPlanner.Plan plan, PenaltyScore[] penalties) {
         var codewords = Codewords.addErrorCorrection(
-                Codewords.buildData(dataSegments, plan.version(), plan.ecc()), plan.version(), plan.ecc());
+                Codewords.buildData(plan.segments(), plan.version(), plan.ecc()), plan.version(), plan.ecc());
 
         var encoded = penalties == null
                 ? MatrixEncoder.encode(codewords, plan.version(), plan.ecc(), forcedMask)
@@ -344,27 +352,28 @@ public final class QrCodeBuilder {
     }
 
     /**
-     * Builds the segments of the payload.
+     * Returns the segments of the payload, per version.
      * <p>
-     * They are optimized for the largest acceptable version: the width of the character count
-     * indicator depends on the version, and with it, in edge cases, the optimal segmentation. As
-     * the version is only settled once the segments are known, the range end has to serve.
+     * A text or binary payload is compacted, and the shortest segmentation depends on the version
+     * through the width of the character count indicators. The planner therefore asks for the
+     * segments per version, and the compaction computes them once per indicator band. Segments set
+     * by the caller are used as they are, at every version.
      * </p>
      *
-     * @return the segments
+     * @return the segment source
      */
-    private List<DataSegment> resolveSegments() {
-        if (text != null)
-            return DataSegment.fromText(text, options.eci(), options.charset(), options.maxVersion(), kanjiStrategy);
+    private SegmentSource segmentSource() {
+        if (text != null) {
+            return SegmentCompaction.ofText(text, options.eci(), options.charset(), kanjiStrategy);
+        }
 
         if (binaryData != null) {
             var designator = Eci.AUTOMATIC.equals(options.eci()) ? Eci.BINARY_DATA : options.eci();
-            return DataSegment.fromBinary(binaryData, designator, options.maxVersion(),
-                    kanjiStrategy.appliesTo(designator));
+            return SegmentCompaction.of(binaryData, designator, kanjiStrategy.appliesTo(designator));
         }
 
         if (segments != null)
-            return segments;
+            return version -> segments;
 
         throw new IllegalStateException("No payload specified; call text(...), binary(...) or segments(...).");
     }

@@ -50,22 +50,26 @@ instances, which render to several output formats. Everything else is package-pr
 
 Text or bytes → segments → codewords → module matrix.
 
-1. **`DataSegment.fromText` / `fromBinary`** chooses the text encoding. With automatic ECI it
+1. **`DataSegment.encodeText`** chooses the text encoding. With automatic ECI it
    tries ISO-8859-1 and adds no ECI segment; if that is lossy it falls back to UTF-8 with an ECI
    segment. Segments hold a `ByteSlice` view into an array the *library* owns, so splitting a
    payload copies nothing and a caller can never mutate a segment's payload afterwards.
-2. **`SegmentCompaction`** assigns each byte the cheapest mode (numeric, alphanumeric, Kanji,
-   binary), groups consecutive bytes into blocks, then solves a shortest-path problem over them —
-   one node per (block, mode), the choice at each step being whether to continue the previous
-   block's segment or to pay a header and start a new one. The result is the shortest bit stream of
-   *any* segmentation, not merely a short one, which is the "smallest possible QR code" claim; the
-   library shares the algorithm with .NET
-   [QrCodeGenerator](https://github.com/manuelbl/QrCodeGenerator). Costs depend on the version,
-   because the character count indicator changes width at versions 1, 10 and 27, and they are
-   counted in sixths of a bit so that the fractional per-byte costs stay exact.
+2. **`SegmentCompaction`**, one instance per payload, assigns each byte the cheapest mode
+   on its own (numeric, alphanumeric, binary), groups consecutive bytes into blocks, then solves a
+   shortest-path problem over them — one node per (block, mode), the choice at each step being
+   whether to continue the previous block's segment or to pay a header and start a new one. A byte
+   that can be part of a Kanji pair is a block of its own, and a Kanji step spans two such blocks,
+   so which bytes pair up, and whether they do, is part of the same search. The
+   result is the shortest bit stream of *any* segmentation, not merely a short one, which is the
+   "smallest possible QR code" claim. Costs depend on the version only
+   through its *indicator band* (1–9, 10–26, 27–40, where the character count indicators change
+   width). Costs are counted in sixths of a bit so that the fractional per-byte costs stay exact.
 3. **`QrCodeBuilder.build`** wires the remaining stages, each a package-private static class:
-   - **`VersionPlanner.plan`** picks the smallest version that fits, then raises the error
-     correction level for free if that does not need a larger version.
+   - **`VersionPlanner.plan`** walks the indicator bands upwards, asking its `SegmentSource` (a
+     `SegmentCompaction`, or a lambda returning caller-supplied segments) once per band and skipping
+     bands its `minimumLength()` rules out. The first band that fits gives the smallest version. It
+     raises the error correction level where that is free and returns segments, version and level
+     as one `Plan`.
    - **`Codewords.buildData`** turns the segments into a `BitStream` and that into data codewords,
      terminator and 0xEC/0x11 padding.
    - **`Codewords.addErrorCorrection`** splits the data into blocks, computes Reed-Solomon

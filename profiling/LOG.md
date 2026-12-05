@@ -3,6 +3,38 @@
 This file contains measurements of older versions of the library.
 
 
+## Compaction per indicator band
+
+The segments were compacted once, for the largest acceptable version, so for the default range with
+the character count indicators of version 40. Those make an extra segment look more expensive than
+it is at a small version, and about 0.5 % of mixed payloads came out one version larger than their
+shortest segmentation allows, most of them in versions 1 to 9. `VersionPlanner` now walks the
+indicator bands upwards and compacts once per band it visits, so the version is the smallest of any
+segmentation. A band is skipped uncompacted where the lower bound `SegmentCompaction.minimumLength()`
+already exceeds its capacity, which spares most larger payloads the compaction of the bands below
+theirs. Output changes for the payloads concerned, so the checksum is not comparable to the earlier
+runs.
+
+Apple M5 Pro (arm64), Temurin 25.0.2+10, two forks (`-f 2`).
+
+```
+Benchmark                      (library)  Mode  Cnt   Score   Error  Units
+EncodeTextBenchmark.encodeAll      press  avgt   10  19.493 ± 0.164  ms/op
+```
+
+Measured against the same machine and JDK immediately before the change, for comparison:
+
+```
+Benchmark                      (library)  Mode  Cnt   Score   Error  Units
+EncodeTextBenchmark.encodeAll      press  avgt   10  18.999 ± 0.190  ms/op
+```
+
+Two intermediate measurements place the remaining 2.6 %. Without the lower bound, so compacting
+every band below the one that fits, the score was 20.488 ± 0.349 ms/op. With the new structure but
+a single compaction at the largest version, as before, it was 19.225 ± 0.327 ms/op. The rest is
+payloads just above a band edge, where the bound cannot rule out the band below.
+
+
 ## Compact `BitMatrix` rows for versions 1 to 11
 
 A row of at most 64 columns now occupies a single `long` instead of four, and `Penalty` scores it

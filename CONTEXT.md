@@ -72,11 +72,19 @@ carries its own, as an overriding enum body.
 each call site.
 
 **Compaction**
-: Choosing the segmentation with the shortest bit stream: assign each byte its cheapest mode, group
-consecutive bytes into blocks, then let a dynamic programme assign each block the mode of the
-segment encoding it, minimizing the bit stream as a whole. The result is the shortest of all
-segmentations, which is what "smallest possible QR code" means in this library.
+: Choosing the segmentation with the shortest bit stream: assign each byte its cheapest mode on its
+own, group consecutive bytes into blocks, then let a dynamic programme assign each block the mode of
+the segment encoding it, minimizing the bit stream as a whole. Kanji mode encodes byte pairs, so the
+programme also decides which bytes form a pair. The result is the shortest of all
+segmentations for one **indicator band**, which is what "smallest possible QR code" means in this
+library once the band is chosen.
 *Avoid*: "optimization" as a name for this step. It is about segment boundaries in particular.
+
+**Indicator band**
+: A run of versions sharing the widths of the character count indicators: 1 to 9, 10 to 26 and 27
+to 40. All versions of a band yield the same compaction, so a payload is compacted at most once per
+band.
+*Avoid*: "version group", "range" (a range is what the caller allows, 1 to 40 by default).
 
 **Slice**
 : A view of a range of a byte array (`ByteSlice`). Segments refer to their payload with a slice, so
@@ -126,9 +134,10 @@ fill rule. Exposed as `QrCode.toOutlines()`; the SVG document, the graphics path
   rules read its `columns()` view, and each candidate is applied as a **mask pair**.
 - Both builders hold **encoding options**. `QrCodeSequenceBuilder` hands a *copy* to a
   `QrCodeBuilder` for each QR code of the sequence, so the two never share state.
-- **Compaction** depends on the **version**, because the character count indicator changes width at
-  versions 1, 10 and 27. The library therefore compacts the segments for the largest acceptable
-  version, since the version is not settled until the segments are known.
+- **Compaction** depends on the **version** only through its **indicator band**. As the version is
+  not settled until the segments are known, the bands are tried from the lowest acceptable one
+  upwards, compacting once per band, and the first band in which the payload fits holds the
+  smallest version.
 
 ## Example dialogue
 

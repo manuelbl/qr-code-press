@@ -212,8 +212,7 @@ final class VerifiedDataExport {
 
         for (var i = 0; i < texts.size(); i += 1) {
             var text = texts.get(i).text();
-            segments.add(DataSegment.fromText(text, texts.get(i).eci(), null, SEGMENT_VERSION,
-                    KanjiStrategy.AUTOMATIC));
+            segments.add(SegmentTestSupport.segmentText(text, texts.get(i).eci(), SEGMENT_VERSION));
 
             out.append(i).append('\t')
                     .append(text.length()).append('\t')
@@ -288,7 +287,7 @@ final class VerifiedDataExport {
             var inputHex = HEX.formatHex(bytes);
 
             for (var version : COMPACTION_VERSIONS) {
-                var compacted = SegmentCompaction.buildSegments(ByteSlice.of(bytes), version, true);
+                var compacted = SegmentCompaction.of(ByteSlice.of(bytes), Eci.NONE, true).segmentsFor(version);
                 for (var s = 0; s < compacted.size(); s += 1) {
                     var segment = compacted.get(s);
                     out.append(t).append('\t')

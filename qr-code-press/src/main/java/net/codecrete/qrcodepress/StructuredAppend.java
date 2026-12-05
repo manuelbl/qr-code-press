@@ -26,16 +26,6 @@ import java.util.List;
  */
 final class StructuredAppend {
 
-    /**
-     * The version the segments are compacted at, once, so the result can be reused.
-     * <p>
-     * The compaction depends only marginally on the version &mdash; it merely affects the width of
-     * the character count indicators. Version 20 lies in the middle indicator band (10&ndash;26),
-     * so it is exact for that band and a close approximation for the others.
-     * </p>
-     */
-    private static final int COMPACTION_VERSION = 20;
-
     private StructuredAppend() {
         // non-instantiable
     }
@@ -68,10 +58,10 @@ final class StructuredAppend {
      *                              codes of the largest acceptable version
      */
     static Sequence build(DataSegment.EncodedText encoded, int minVersion, int maxVersion, int ecc) {
-        // The compaction is the expensive part of a split and depends only marginally on the
-        // version, so it runs once here and the resulting segments are reused by every fit check
-        // below. They are only read, never modified.
-        var segments = SegmentCompaction.buildSegments(ByteSlice.of(encoded.data()), COMPACTION_VERSION, false);
+        // The compaction is the expensive part of a split. It runs at most once per indicator band,
+        // and every fit check below reuses its segments, which are only read, never modified. The
+        // ECI segment is not part of them: each QR code of the sequence gets its own.
+        var compaction = SegmentCompaction.of(ByteSlice.of(encoded.data()), Eci.NONE, false);
 
         // UTF-8 is the one multi-byte encoding a sequence accepts, and the only one whose
         // character boundaries the split has to respect; every other accepted charset is
@@ -80,15 +70,20 @@ final class StructuredAppend {
 
         // Step 1: the least number of QR codes, which the largest version yields.
         var maxCapacity = capacity(maxVersion, ecc, encoded.eci());
-        var numCodes = split(segments, maxVersion, maxCapacity, isUtf8).size();
+        var numCodes = split(compaction.segmentsFor(maxVersion), maxVersion, maxCapacity, isUtf8).size();
         if (numCodes > DataSegmentStructuredAppend.MAX_SEQUENCE_LENGTH
-                || !fitsInCodes(segments, maxVersion, maxCapacity, isUtf8, numCodes))
+                || !fitsInCodes(compaction, maxVersion, maxCapacity, isUtf8, numCodes))
             throw new DataTooLongException(tooLongMessage(maxVersion, ecc));
 
-        // Step 2: the smallest shared version that still fits that number of QR codes.
+        // Step 2: the smallest shared version that still fits that number of QR codes. A version
+        // whose combined capacity is below the lower bound is skipped without compacting or
+        // splitting.
         var version = maxVersion;
         for (var v = minVersion; v < maxVersion; v += 1) {
-            if (fitsInCodes(segments, v, capacity(v, ecc, encoded.eci()), isUtf8, numCodes)) {
+            var capacity = capacity(v, ecc, encoded.eci());
+            if ((long) numCodes * capacity < compaction.minimumLength())
+                continue;
+            if (fitsInCodes(compaction, v, capacity, isUtf8, numCodes)) {
                 version = v;
                 break;
             }
@@ -100,14 +95,14 @@ final class StructuredAppend {
         var high = capacity(version, ecc, encoded.eci());
         while (low < high) {
             var mid = low + (high - low) / 2;
-            if (fitsInCodes(segments, version, mid, isUtf8, numCodes)) {
+            if (fitsInCodes(compaction, version, mid, isUtf8, numCodes)) {
                 high = mid;
             } else {
                 low = mid + 1;
             }
         }
 
-        var codes = split(segments, version, low, isUtf8);
+        var codes = split(compaction.segmentsFor(version), version, low, isUtf8);
         addHeaders(codes, encoded);
         return new Sequence(codes, version);
     }
@@ -130,27 +125,27 @@ final class StructuredAppend {
         if (!Eci.NONE.equals(eci))
             headerLength += new DataSegmentEci(eci).totalLength(version);
 
-        return 8 * QrCodeParameters.dataCodewordCapacity(version, ecc) - headerLength;
+        return QrCodeParameters.dataBitCapacity(version, ecc) - headerLength;
     }
 
     /**
-     * Indicates whether the specified segments fit into the specified number of QR codes, filling
+     * Indicates whether the compacted data fits into the specified number of QR codes, filling
      * each of them at most to the specified capacity.
      * <p>
      * Counting the QR codes of the split is not sufficient on its own: where the capacity is too
      * small for a single character, the split has to overfill a QR code to make progress at all.
      * </p>
      *
-     * @param segments the segments to distribute
-     * @param version  the QR code version (1&ndash;40)
-     * @param capacity the per-code capacity, in bits
-     * @param isUtf8   {@code true} if the data is UTF-8 encoded text
-     * @param maxCodes the number of QR codes to fit into
-     * @return {@code true} if the segments fit
+     * @param compaction the compacted data to distribute
+     * @param version    the QR code version (1&ndash;40)
+     * @param capacity   the per-code capacity, in bits
+     * @param isUtf8     {@code true} if the data is UTF-8 encoded text
+     * @param maxCodes   the number of QR codes to fit into
+     * @return {@code true} if the data fits
      */
-    private static boolean fitsInCodes(List<DataSegment> segments, int version, int capacity, boolean isUtf8,
+    private static boolean fitsInCodes(SegmentCompaction compaction, int version, int capacity, boolean isUtf8,
             int maxCodes) {
-        var codes = split(segments, version, capacity, isUtf8);
+        var codes = split(compaction.segmentsFor(version), version, capacity, isUtf8);
         if (codes.size() > maxCodes)
             return false;
 

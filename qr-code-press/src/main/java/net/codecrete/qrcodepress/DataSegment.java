@@ -139,39 +139,7 @@ public abstract sealed class DataSegment
 
     // endregion
 
-    // region Segmentation
-
-    /**
-     * Builds the segments encoding the specified text with the shortest bit stream.
-     * <p>
-     * The character encoding is chosen as follows:
-     * </p>
-     * <ul>
-     * <li>{@link Eci#AUTOMATIC}: ISO-8859-1 without an ECI segment if the text survives it
-     * unchanged, UTF-8 with an ECI segment otherwise. {@code charset} is ignored.</li>
-     * <li>{@link Eci#NONE}: {@code charset}, which is mandatory in this case, and no ECI
-     * segment.</li>
-     * <li>any other designator: {@code charset}, or the character set of the designator if
-     * {@code charset} is {@code null}, and an ECI segment announcing the designator.</li>
-     * </ul>
-     *
-     * @param text          the text to encode
-     * @param eci           the ECI designator
-     * @param charset       the character set to encode the text with, or {@code null} to derive it
-     *                      from the designator
-     * @param version       the QR code version (1&ndash;40) the segments are optimized for
-     * @param kanjiStrategy the Kanji mode strategy
-     * @return the segments
-     * @throws IllegalArgumentException if the designator is {@link Eci#NONE} and no character set
-     *                                  is specified
-     * @throws EciException             if the character set of the designator is unavailable
-     */
-    static List<DataSegment> fromText(String text, Eci eci, Charset charset, int version,
-            KanjiStrategy kanjiStrategy) {
-        var encoded = encodeText(text, eci, charset);
-        return fromBinary(ByteSlice.of(encoded.data()), encoded.eci(), version,
-                kanjiStrategy.appliesTo(encoded.eci()));
-    }
+    // region Text encoding
 
     /**
      * A text encoded as the bytes a QR code carries, and how it is to be announced.
@@ -187,10 +155,20 @@ public abstract sealed class DataSegment
     /**
      * Encodes the specified text as the bytes a QR code carries.
      * <p>
-     * This resolves the character encoding exactly as {@link #fromText} documents it, and is the
-     * single place where {@link Eci#AUTOMATIC} and {@link Eci#NONE} are given their meaning. It is
-     * separate from segmentation because a sequence of QR codes encodes the whole text once and
-     * segments the parts.
+     * The character encoding is chosen as follows:
+     * </p>
+     * <ul>
+     * <li>{@link Eci#AUTOMATIC}: ISO-8859-1 without an ECI segment if the text survives it
+     * unchanged, UTF-8 with an ECI segment otherwise. {@code charset} is ignored.</li>
+     * <li>{@link Eci#NONE}: {@code charset}, which is mandatory in this case, and no ECI
+     * segment.</li>
+     * <li>any other designator: {@code charset}, or the character set of the designator if
+     * {@code charset} is {@code null}, and an ECI segment announcing the designator.</li>
+     * </ul>
+     * <p>
+     * This is the single place where {@link Eci#AUTOMATIC} and {@link Eci#NONE} are given their
+     * meaning for text. It is separate from segmentation, which {@link SegmentCompaction} does,
+     * because a sequence of QR codes encodes the whole text once and segments the parts.
      * </p>
      *
      * @param text    the text to encode
@@ -228,26 +206,6 @@ public abstract sealed class DataSegment
             data = text.getBytes(charset);
 
         return new EncodedText(data, eci, charset);
-    }
-
-    /**
-     * Builds the segments encoding the specified data with the shortest bit stream.
-     * <p>
-     * The data is not copied. The resulting segments refer to it, so it must be owned by the
-     * library.
-     * </p>
-     *
-     * @param data              the data to encode
-     * @param eci               the ECI designator, or {@link Eci#NONE} to add no ECI segment
-     * @param version           the QR code version (1&ndash;40) the segments are optimized for
-     * @param considerKanjiMode {@code true} if Kanji mode may be used
-     * @return the segments
-     */
-    static List<DataSegment> fromBinary(ByteSlice data, Eci eci, int version, boolean considerKanjiMode) {
-        var dataSegments = SegmentCompaction.buildSegments(data, version, considerKanjiMode);
-        if (!Eci.NONE.equals(eci))
-            dataSegments.add(0, new DataSegmentEci(eci));
-        return dataSegments;
     }
 
     /**

@@ -120,6 +120,17 @@ class QrCodeBuilderTest {
         }
     }
 
+    /** A payload that fits version 26, but only as the middle indicator band segments it. */
+    private static final String BAND_EDGE_27 =
+            "25vzhnswilajfybnlrenqsqD073geauzbistbetvumistnffitcgmpnyxtbFSJZPBSNPGZTOIYHTOTVuzpyx12s"
+            + "bwwvszhxtznstbdltptsgsgpeqceuatckczhvoasegovldd4580bltkrblmoloalzlfrlhpuarorcqshxtqakd"
+            + "scfkgksmriqgaqjpljvemmyegrzfmywrkouqofxeyjvwza3OXISCQGFHNLFNYAFETDRYMQVVEVC5253766vvvj"
+            + "zczsskekqnkp49686183813QJVCGSFTSBJUFZSBTURMXWVETKTEJPioshejvzwazuhhzyddvogkiGysvcncykd"
+            + "stqedstbheWYUPCMWEMIAfonxpwcoiflntwvkztcvoybyrtynxrkfuwyqmukmzxjkwanjklhd686Afhwmv46831"
+            + "4605YDBGUTFIKNJWFFMVOEHRTDADZRGOPWurgnzffopkteDLVEKLMTPLCUGWHqvzngkfpndkydeluypwypruhok"
+            + "xvemhlhkgzrlcglppfkrihqqakiduer988533qbavclvmntbipgxvekxxpek21411489668rruesxi97715resof"
+            + "sknldzadyxvuvpd";
+
     @Nested
     @DisplayName("version range")
     class VersionRange {
@@ -132,6 +143,23 @@ class QrCodeBuilderTest {
             assertThat(builder.versionRange(1, 40).build().getVersion()).isEqualTo(1);
             assertThat(builder.versionRange(7, 40).build().getVersion()).isEqualTo(7);
             assertThat(builder.version(12).build().getVersion()).isEqualTo(12);
+        }
+
+        /**
+         * Payloads whose shortest segmentation differs between indicator bands. Compacted with the
+         * character count indicators of version 40, each needs one version more than its smallest.
+         */
+        @ParameterizedTest(name = "version {1}")
+        @CsvSource({
+                "'ebujzrvaevweqdlpqzqhe92217613iwpbczavbfvdtwvxtlu3178jijzzsmtdJIDU807295nrdrmyznnowkyyx"
+                        + "bytmlhbsjdoln', 9",
+                "'" + BAND_EDGE_27 + "', 26"
+        })
+        @DisplayName("uses the smallest version below an indicator band edge")
+        void usesTheSmallestVersionBelowABandEdge(String text, int expectedVersion) {
+            var qrCode = QrCode.builder().text(text).errorCorrection(Ecc.HIGH).build();
+
+            assertThat(qrCode.getVersion()).isEqualTo(expectedVersion);
         }
 
         @Test

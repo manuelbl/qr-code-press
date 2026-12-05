@@ -9,6 +9,7 @@ package net.codecrete.qrcodepress;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * Helpers shared by the data segment tests.
@@ -51,6 +52,19 @@ final class SegmentTestSupport {
      */
     static byte[] dataOf(DataSegment segment) {
         return segment.data().toArray();
+    }
+
+    /**
+     * Segments a text as {@link QrCode#builder()} does with the default Kanji strategy: encodes it
+     * as the ECI designator prescribes, then compacts it for the specified version.
+     *
+     * @param text    the text
+     * @param eci     the ECI designator
+     * @param version the QR code version (1&ndash;40) the segments are compacted for
+     * @return the segments, the ECI segment first
+     */
+    static List<DataSegment> segmentText(String text, Eci eci, int version) {
+        return SegmentCompaction.ofText(text, eci, null, KanjiStrategy.AUTOMATIC).segmentsFor(version);
     }
 
     static byte[] utf8(String text) {

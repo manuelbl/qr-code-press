@@ -320,7 +320,7 @@ class StructuredAppendTest {
 
     /** Asserts that every QR code of the sequence fits into its version. */
     private static void assertCodesFit(StructuredAppend.Sequence sequence, int ecc) {
-        var capacity = 8 * QrCodeParameters.dataCodewordCapacity(sequence.version(), ecc);
+        var capacity = QrCodeParameters.dataBitCapacity(sequence.version(), ecc);
         assertThat(sequence.codes()).allSatisfy(code ->
                 assertThat(DataSegment.totalLength(code, sequence.version()))
                         .as("bits of a QR code of version " + sequence.version())

@@ -56,7 +56,7 @@ class DataSegmentModeTest {
 
     @ParameterizedTest
     @CsvSource({
-            // character count indicator widths per version group (1-9, 10-26, 27-40)
+            // character count indicator widths per indicator band (1-9, 10-26, 27-40)
             "NUMERIC, 1, 10", "NUMERIC, 9, 10", "NUMERIC, 10, 12", "NUMERIC, 26, 12",
             "NUMERIC, 27, 14", "NUMERIC, 40, 14",
             "ALPHANUMERIC, 1, 9", "ALPHANUMERIC, 9, 9", "ALPHANUMERIC, 10, 11", "ALPHANUMERIC, 26, 11",
