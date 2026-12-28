@@ -48,7 +48,7 @@ class BitStreamTest {
     }
 
     @Test
-    @DisplayName("appends a value that does not fit into the given number of bits")
+    @DisplayName("rejects a value that does not fit into the given number of bits")
     void appendRejectsTooLargeValue() {
         var stream = new BitStream(10);
 

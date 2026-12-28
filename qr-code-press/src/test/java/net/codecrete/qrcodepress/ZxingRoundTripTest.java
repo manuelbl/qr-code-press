@@ -14,8 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -30,23 +28,13 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  */
 class ZxingRoundTripTest {
 
-    static List<VerifiedData.QrCodeCase> cases() {
-        return VerifiedData.qrCodeCases();
-    }
-
     @ParameterizedTest(name = "case {0}")
-    @MethodSource("cases")
+    @MethodSource("net.codecrete.qrcodepress.VerifiedData#qrCodeCases")
     @DisplayName("decodes to the payload text without correcting a single error")
     void decodesWithoutErrors(VerifiedData.QrCodeCase testCase) throws ChecksumException, FormatException {
-        var segments = VerifiedData.segments(testCase.textIndex());
-        var qrCode = QrCode.builder()
-                .segments(segments)
-                .errorCorrection(Ecc.of(testCase.requestedEcc()))
-                .versionRange(testCase.minVersion(), testCase.maxVersion())
-                .boostErrorCorrection(testCase.boostEcc())
-                .build();
+        var qrCode = testCase.builder().build();
 
-        var result = ZxingSupport.decode(ZxingSupport.toBitMatrix(qrCode));
+        var result = ZxingSupport.decode(qrCode);
 
         assertThat(result.getText()).as("decoded text").isEqualTo(VerifiedData.text(testCase.textIndex()));
         assertThat(result.getErrorsCorrected()).as("errors corrected").isZero();
@@ -54,7 +42,7 @@ class ZxingRoundTripTest {
         // The raw bytes are the data codewords ZXing read back out of the symbol, so this pins the
         // padding and the interleaving as well as the payload.
         assertThat(result.getRawBytes()).as("data codewords").isEqualTo(
-                Codewords.buildData(segments, qrCode.getVersion(),
+                Codewords.buildData(VerifiedData.segments(testCase.textIndex()), qrCode.getVersion(),
                         qrCode.getErrorCorrectionLevel().ordinal()));
     }
 

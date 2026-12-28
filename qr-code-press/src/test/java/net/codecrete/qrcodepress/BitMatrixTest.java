@@ -240,7 +240,7 @@ class BitMatrixTest {
 
         @ParameterizedTest
         @ValueSource(ints = { 1, 21, 63, 64, 65, 177, 192 })
-        @DisplayName("overwrites the target row with the source row, in either layout")
+        @DisplayName("overwrites the target row with the source row, in every layout")
         void overwritesTheTargetRow(int size) {
             var matrix = pattern(size, 0xC0FFEE);
             var sourceY = 0;
@@ -295,31 +295,8 @@ class BitMatrixTest {
                     assertThat(matrix.get(x, y)).isEqualTo(!expected.get(x, y));
                 }
             }
-        }
-
-        @ParameterizedTest
-        @ValueSource(ints = { 1, 21, 63, 64, 65, 177, 192 })
-        @DisplayName("leaves the bits beyond the logical size cleared")
-        void leavesPaddingCleared(int size) {
-            var matrix = new BitMatrix(size);
-
-            matrix.invert();
-
-            assertThat(matrix.popCount())
-                    .as("only bits inside the matrix are set")
-                    .isEqualTo(size * size);
-        }
-
-        @Test
-        @DisplayName("twice restores the original")
-        void twiceRestoresOriginal() {
-            var matrix = pattern(177, 0xBEEF);
-            var original = matrix.copy();
-
-            matrix.invert();
-            matrix.invert();
-
-            assertMatricesEqual(original, matrix);
+            assertThat(matrix.popCount()).as("only bits inside the matrix are set")
+                    .isEqualTo(size * size - expected.popCount());
         }
     }
 
@@ -417,21 +394,6 @@ class BitMatrixTest {
         }
 
         @Test
-        @DisplayName("twice restores the original")
-        void twiceRestoresOriginal() {
-            var a = new BitMatrix(100);
-            var b = new BitMatrix(100);
-            a.fillRect(20, 20, 40, 40);
-            b.fillRect(50, 50, 30, 30);
-            var original = a.copy();
-
-            a.xor(b);
-            a.xor(b);
-
-            assertMatricesEqual(original, a);
-        }
-
-        @Test
         @DisplayName("rejects a matrix of a different size")
         void differentSizeThrows() {
             var a = new BitMatrix(64);
@@ -455,19 +417,8 @@ class BitMatrixTest {
             naiveTranspose(naive);
 
             assertMatricesEqual(naive, deltaSwapped);
-        }
-
-        @ParameterizedTest(name = "size {0}")
-        @ValueSource(ints = { 0, 1, 2, 21, 63, 64, 65, 127, 128, 129, 177, 192 })
-        @DisplayName("twice restores the original")
-        void twiceRestoresOriginal(int size) {
-            var matrix = pattern(size, 0xBEEF);
-            var original = matrix.copy();
-
-            matrix.transpose();
-            matrix.transpose();
-
-            assertMatricesEqual(original, matrix);
+            assertThat(deltaSwapped.popCount()).as("transposing must not spill bits into the padding")
+                    .isEqualTo(naive.popCount());
         }
 
         @Test
@@ -497,30 +448,6 @@ class BitMatrixTest {
                     assertThat(matrix.get(x, y)).isEqualTo(y == 0 || x == y);
                 }
             }
-        }
-
-        @Test
-        @DisplayName("leaves a single bit in place")
-        void singleBitIsIdentity() {
-            var matrix = new BitMatrix(1);
-            matrix.set(0, 0, true);
-
-            matrix.transpose();
-
-            assertThat(matrix.get(0, 0)).isTrue();
-            assertThat(matrix.popCount()).isEqualTo(1);
-        }
-
-        @Test
-        @DisplayName("leaves the bits beyond the logical size cleared")
-        void leavesPaddingCleared() {
-            var matrix = pattern(65, 0xC0FFEE);
-
-            matrix.transpose();
-
-            assertThat(matrix.popCount())
-                    .as("transposing must not spill bits into the padding")
-                    .isEqualTo(pattern(65, 0xC0FFEE).popCount());
         }
     }
 

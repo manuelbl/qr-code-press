@@ -18,7 +18,7 @@ import java.util.Random;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Helpers for tests dealing with {@link BitMatrix}.
+ * Helpers for tests dealing with {@link BitMatrix} and the codewords filling one.
  */
 final class TestMatrices {
 
@@ -46,9 +46,14 @@ final class TestMatrices {
      * Returns reproducible pseudo-random codewords filling a QR code of the specified version.
      */
     static byte[] codewordsFor(int version) {
-        var codewords = new byte[QrCodeParameters.codewordCapacity(version)];
-        new Random(version).nextBytes(codewords);
-        return codewords;
+        return pseudoRandomBytes(QrCodeParameters.codewordCapacity(version), version);
+    }
+
+    /** Returns reproducible pseudo-random bytes, so a failure can be reproduced from its name. */
+    static byte[] pseudoRandomBytes(int length, long seed) {
+        var data = new byte[length];
+        new Random(seed).nextBytes(data);
+        return data;
     }
 
     /**
@@ -100,6 +105,13 @@ final class TestMatrices {
     static void assertMatricesEqual(BitMatrix expected, BitMatrix actual) {
         assertThat(actual.size()).isEqualTo(expected.size());
         assertThat(rowsOf(actual)).isEqualTo(rowsOf(expected));
+    }
+
+    /** Asserts that {@code columns} is the transpose of {@code rows}. */
+    static void assertTransposed(BitMatrix rows, BitMatrix columns) {
+        var transposed = rows.copy();
+        naiveTranspose(transposed);
+        assertMatricesEqual(transposed, columns);
     }
 
     /**

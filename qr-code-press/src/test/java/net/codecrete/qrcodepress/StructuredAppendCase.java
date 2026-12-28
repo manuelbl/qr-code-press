@@ -7,12 +7,8 @@
 
 package net.codecrete.qrcodepress;
 
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.Locale;
-
-import static net.codecrete.qrcodepress.SegmentTestSupport.dataOf;
+import java.util.Arrays;
 
 /**
  * One case of the Structured Append fixture: the input half of a row of {@code
@@ -56,8 +52,7 @@ record StructuredAppendCase(String generator, int length, int seed, String eci,
     static StructuredAppendCase fromInputRow(String[] row) {
         var length = SEARCHED_LENGTH.equals(row[1]) ? 0 : Integer.parseInt(row[1]);
         return new StructuredAppendCase(row[0], length, Integer.parseInt(row[2]), row[3],
-                Integer.parseInt(row[4]), Integer.parseInt(row[5]),
-                Ecc.valueOf(row[6].toUpperCase(Locale.ROOT)));
+                Integer.parseInt(row[4]), Integer.parseInt(row[5]), Ecc.valueOf(row[6]));
     }
 
     /**
@@ -67,9 +62,7 @@ record StructuredAppendCase(String generator, int length, int seed, String eci,
      * @return the case
      */
     static StructuredAppendCase fromRow(String[] row) {
-        return new StructuredAppendCase(row[1], Integer.parseInt(row[2]), Integer.parseInt(row[3]),
-                row[4], Integer.parseInt(row[5]), Integer.parseInt(row[6]),
-                Ecc.valueOf(row[7].toUpperCase(Locale.ROOT)));
+        return fromInputRow(Arrays.copyOfRange(row, 1, 8));
     }
 
     /**
@@ -116,35 +109,5 @@ record StructuredAppendCase(String generator, int length, int seed, String eci,
                     Eci.UTF_8, StandardCharsets.UTF_8);
             default -> throw new IllegalArgumentException("unknown ECI token: " + eci);
         };
-    }
-
-    /**
-     * Returns the payload the specified QR code of a sequence carries, headers excluded.
-     *
-     * @param code the segments of the QR code
-     * @return the payload bytes
-     */
-    static byte[] payloadOf(List<DataSegment> code) {
-        var payload = new ByteArrayOutputStream();
-        for (var segment : code) {
-            if (segment.getMode().isDataMode())
-                payload.writeBytes(dataOf(segment));
-        }
-        return payload.toByteArray();
-    }
-
-    /**
-     * Returns the number of payload bytes each QR code of a sequence carries, headers excluded.
-     * <p>
-     * The Structured Append and ECI segments hold no data bytes, but they are filtered by mode
-     * rather than by length, so a header that ever gained one would not silently be counted as
-     * payload.
-     * </p>
-     *
-     * @param codes the segments of each QR code, in sequence order
-     * @return the payload lengths, in sequence order
-     */
-    static int[] payloadLengths(List<List<DataSegment>> codes) {
-        return codes.stream().mapToInt(code -> payloadOf(code).length).toArray();
     }
 }

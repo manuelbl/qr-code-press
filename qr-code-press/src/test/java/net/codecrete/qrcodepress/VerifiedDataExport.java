@@ -14,8 +14,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Writes the verified test data in {@code src/test/resources/verified/}.
@@ -62,9 +63,6 @@ import java.util.List;
  */
 final class VerifiedDataExport {
 
-    /** The directory the hand-written inputs are read from, relative to the module directory. */
-    static final Path INPUT_DIR = Path.of("src/test/resources/input");
-
     /** The directory the verified data is written to, relative to the module directory. */
     static final Path VERIFIED_DIR = Path.of("src/test/resources/verified");
 
@@ -77,9 +75,6 @@ final class VerifiedDataExport {
      * Versions dumped in full. Chosen for structural transitions: 1 (no alignment patterns),
      * 2 (first alignment pattern), 6/7 (version information appears at 7), 10 and 26/27
      * (count-indicator width changes), 40 (largest).
-     * <p>
-     * It is the exporter's choice, so it is stated here and only read by {@link VerifiedData}.
-     * </p>
      */
     static final int[] SAMPLE_VERSIONS = { 1, 2, 6, 7, 10, 26, 27, 40 };
 
@@ -88,8 +83,6 @@ final class VerifiedDataExport {
      * Both ends of each band are dumped, so an off-by-one in a band boundary cannot slip through.
      */
     private static final int[] COMPACTION_VERSIONS = { 1, 9, 10, 26, 27, 40 };
-
-    private static final HexFormat HEX = HexFormat.of();
 
     private VerifiedDataExport() {
         // non-instantiable
@@ -102,10 +95,6 @@ final class VerifiedDataExport {
      *                  regenerating and a temporary directory when verifying
      */
     static void export(Path outputDir) {
-        if (!Files.isDirectory(INPUT_DIR.resolve("texts")))
-            throw new IllegalStateException("inputs not found at " + INPUT_DIR.toAbsolutePath()
-                    + " — run this from the qr-code-press module directory");
-
         var texts = readTexts();
         var segments = exportTexts(outputDir, texts);
         var cases = readCases();
@@ -119,19 +108,6 @@ final class VerifiedDataExport {
     }
 
     // region Inputs
-
-    /**
-     * Reads a hand-written input file, without its comment lines and empty lines.
-     *
-     * @param name the file name, relative to the input directory
-     * @return the rows, each split into its columns
-     */
-    private static List<String[]> readInputTsv(String name) {
-        return readString(INPUT_DIR.resolve(name)).lines()
-                .filter(line -> !line.startsWith("#") && !line.isEmpty())
-                .map(line -> line.split("\t", -1))
-                .toList();
-    }
 
     /**
      * One of the payload texts, with the ECI it is encoded with and thus the charset its bytes are
@@ -156,18 +132,13 @@ final class VerifiedDataExport {
     /** Reads the payload texts and their ECIs, which are inputs rather than outputs. */
     private static List<PayloadText> readTexts() {
         var texts = new ArrayList<PayloadText>();
-        for (var row : readInputTsv("texts.tsv")) {
+        for (var row : VerifiedData.readInputTsv("texts.tsv")) {
             if (Integer.parseInt(row[0]) != texts.size())
                 throw new IllegalStateException("input/texts.tsv: expected text index " + texts.size()
                         + " but found " + row[0]);
-            texts.add(new PayloadText(readString(INPUT_DIR.resolve(row[1])), parseEci(row[2])));
+            texts.add(new PayloadText(VerifiedData.readInput(row[1]), VerifiedData.parseEci(row[2])));
         }
         return texts;
-    }
-
-    /** Parses an ECI designator of the text manifest, {@code auto} or a numeric value. */
-    private static Eci parseEci(String designator) {
-        return "auto".equals(designator) ? Eci.AUTOMATIC : Eci.of(Integer.parseInt(designator));
     }
 
     /**
@@ -188,7 +159,7 @@ final class VerifiedDataExport {
      * Reads the case inputs.
      */
     private static List<CaseInput> readCases() {
-        return readInputTsv("cases.tsv").stream()
+        return VerifiedData.readInputTsv("cases.tsv").stream()
                 .map(row -> new CaseInput(Integer.parseInt(row[0]), Integer.parseInt(row[1]),
                         Ecc.valueOf(row[2]), Integer.parseInt(row[3]), Integer.parseInt(row[4]),
                         Boolean.parseBoolean(row[5])))
@@ -284,7 +255,7 @@ final class VerifiedDataExport {
 
         for (var t = 0; t < texts.size(); t += 1) {
             var bytes = texts.get(t).text().getBytes(texts.get(t).charset());
-            var inputHex = HEX.formatHex(bytes);
+            var inputHex = VerifiedData.hex(bytes);
 
             for (var version : COMPACTION_VERSIONS) {
                 var compacted = SegmentCompaction.of(ByteSlice.of(bytes), Eci.NONE, true).segmentsFor(version);
@@ -296,7 +267,7 @@ final class VerifiedDataExport {
                             .append(s).append('\t')
                             .append(segment.getMode().name()).append('\t')
                             .append(segment.getDataLength()).append('\t')
-                            .append(HEX.formatHex(SegmentTestSupport.dataOf(segment))).append('\n');
+                            .append(VerifiedData.hex(SegmentTestSupport.dataOf(segment))).append('\n');
                 }
             }
         }
@@ -322,8 +293,8 @@ final class VerifiedDataExport {
             out.append(testCase.index()).append('\t')
                     .append(version).append('\t')
                     .append(ecc).append('\t')
-                    .append(HEX.formatHex(data)).append('\t')
-                    .append(HEX.formatHex(interleaved)).append('\n');
+                    .append(VerifiedData.hex(data)).append('\t')
+                    .append(VerifiedData.hex(interleaved)).append('\n');
         }
 
         writeText(outputDir.resolve("codewords.tsv"), out.toString());
@@ -390,11 +361,7 @@ final class VerifiedDataExport {
 
     /** Returns whether the specified version is dumped in full. */
     private static boolean isSampleVersion(int version) {
-        for (var sample : SAMPLE_VERSIONS) {
-            if (sample == version)
-                return true;
-        }
-        return false;
+        return IntStream.of(SAMPLE_VERSIONS).anyMatch(sample -> sample == version);
     }
 
     // endregion
@@ -413,7 +380,7 @@ final class VerifiedDataExport {
     private static List<StructuredAppendCase> readSequenceCases() {
         var cases = new ArrayList<StructuredAppendCase>();
 
-        for (var row : readInputTsv("sequences.tsv")) {
+        for (var row : VerifiedData.readInputTsv("sequences.tsv")) {
             var sequenceCase = StructuredAppendCase.fromInputRow(row);
             if (StructuredAppendCase.SEARCHED_LENGTH.equals(row[1]))
                 cases.addAll(boundaryPair(sequenceCase));
@@ -447,15 +414,14 @@ final class VerifiedDataExport {
 
             try {
                 var sequence = build(sequenceCase);
-                var lengths = StructuredAppendCase.payloadLengths(sequence.codes());
-                var joined = new StringBuilder();
-                for (var length : lengths)
-                    joined.append(joined.isEmpty() ? "" : ",").append(length);
+                var lengths = IntStream.of(SegmentTestSupport.payloadLengths(sequence.codes()))
+                        .mapToObj(String::valueOf)
+                        .collect(Collectors.joining(","));
 
                 out.append("ok").append('\t')
                         .append(sequence.version()).append('\t')
                         .append(sequence.codes().size()).append('\t')
-                        .append(joined).append('\n');
+                        .append(lengths).append('\n');
             } catch (DataTooLongException e) {
                 out.append("toolong").append('\t').append(-1).append('\t').append(-1).append('\t')
                         .append('-').append('\n');
@@ -514,15 +480,6 @@ final class VerifiedDataExport {
     // endregion
 
     // region Output helpers
-
-    /** Reads a UTF-8 file. */
-    private static String readString(Path path) {
-        try {
-            return Files.readString(path, StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot read " + path, e);
-        }
-    }
 
     /**
      * Writes a UTF-8 file without a byte-order mark.

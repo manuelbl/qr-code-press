@@ -7,6 +7,7 @@
 
 package net.codecrete.qrcodepress;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -52,6 +53,49 @@ final class SegmentTestSupport {
      */
     static byte[] dataOf(DataSegment segment) {
         return segment.data().toArray();
+    }
+
+    /**
+     * Returns the payload the specified QR code of a sequence carries, headers excluded.
+     *
+     * @param code the segments of the QR code
+     * @return the payload bytes
+     */
+    static byte[] payloadOf(List<DataSegment> code) {
+        var payload = new ByteArrayOutputStream();
+        for (var segment : code) {
+            if (segment.getMode().isDataMode())
+                payload.writeBytes(dataOf(segment));
+        }
+        return payload.toByteArray();
+    }
+
+    /**
+     * Returns the number of payload bytes each QR code of a sequence carries, headers excluded.
+     * <p>
+     * The Structured Append and ECI segments hold no data bytes, but they are filtered by mode
+     * rather than by length, so a header that ever gained one would not silently be counted as
+     * payload.
+     * </p>
+     *
+     * @param codes the segments of each QR code, in sequence order
+     * @return the payload lengths, in sequence order
+     */
+    static int[] payloadLengths(List<List<DataSegment>> codes) {
+        return codes.stream().mapToInt(code -> payloadOf(code).length).toArray();
+    }
+
+    /**
+     * Returns the parity a Structured Append sequence of a Latin-1 text carries.
+     *
+     * @param text the text
+     * @return the parity, the XOR of all payload bytes
+     */
+    static int parityOf(String text) {
+        var parity = 0;
+        for (var b : text.getBytes(StandardCharsets.ISO_8859_1))
+            parity ^= b & 0xff;
+        return parity;
     }
 
     /**

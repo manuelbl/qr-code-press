@@ -39,11 +39,11 @@ class VersionPlannerTest {
     void matchesVersionAndEcc(int caseIndex, VerifiedData.QrCodeCase testCase) {
         var segments = VerifiedData.segments(testCase.textIndex());
 
-        var plan = VersionPlanner.plan(fixed(segments), testCase.requestedEcc(),
+        var plan = VersionPlanner.plan(fixed(segments), testCase.requestedEcc().ordinal(),
                 testCase.minVersion(), testCase.maxVersion(), testCase.boostEcc());
 
         assertThat(plan.version()).isEqualTo(testCase.effectiveVersion());
-        assertThat(plan.ecc()).isEqualTo(testCase.effectiveEcc());
+        assertThat(plan.ecc()).isEqualTo(testCase.effectiveEcc().ordinal());
     }
 
     // endregion

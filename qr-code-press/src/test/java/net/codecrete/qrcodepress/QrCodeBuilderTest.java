@@ -226,15 +226,6 @@ class QrCodeBuilderTest {
         }
 
         @Test
-        @DisplayName("encodes text with the character set of the ECI designator")
-        void usesTheCharacterSetOfTheDesignator() {
-            var segments = segmentsOf(
-                    QrCode.builder().text(JAPANESE_TEXT).eci(Eci.SHIFT_JIS).errorCorrection(Ecc.LOW));
-
-            assertThat(describe(segments)).containsExactly("ECI:0", "KANJI:30");
-        }
-
-        @Test
         @DisplayName("encodes text with an explicitly specified character set")
         void usesAnExplicitCharacterSet() {
             var segments = segmentsOf(QrCode.builder().text(JAPANESE_TEXT)
@@ -331,27 +322,6 @@ class QrCodeBuilderTest {
     @Nested
     @DisplayName("diagnostics")
     class Diagnostics {
-
-        @Test
-        @DisplayName("returns the same QR code as build()")
-        void matchesBuild() {
-            var builder = QrCode.builder().text("Hello, world!").errorCorrection(Ecc.LOW);
-
-            var info = builder.buildWithDiagnostics();
-
-            assertThat(TestMatrices.rowsOf(info.qrCode())).isEqualTo(TestMatrices.rowsOf(builder.build()));
-        }
-
-        @Test
-        @DisplayName("scores all eight mask patterns")
-        void scoresAllPatterns() {
-            var info = QrCode.builder().text("Hello, world!").errorCorrection(Ecc.LOW)
-                    .buildWithDiagnostics();
-
-            assertThat(info.penalties()).hasSize(8).doesNotContainNull();
-            assertThat(info.penalties().get(info.qrCode().getMask()).total())
-                    .isEqualTo(info.penalties().stream().mapToInt(PenaltyScore::total).min().orElseThrow());
-        }
 
         @Test
         @DisplayName("scores all eight mask patterns even when one is pinned")

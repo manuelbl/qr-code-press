@@ -24,8 +24,12 @@ written by hand live in the root `CLAUDE.md`.
   reproduces exactly the dark modules of every verified case. Every rendered image is
   also decoded again, pixel by pixel and through ZXing's detector, which is what proves the quiet
   zone and scale land where a scanner expects them.
-- **Capacity tests**. The exact maximum payload per (version, ECC, mode), and that one byte more
-  throws `DataTooLongException`. This pins the transcribed ISO/IEC 18004 tables.
+- **Specification tables** (`QrCodeParametersTest`). The transcribed ISO/IEC 18004 tables: sizes,
+  codeword capacities, block counts and alignment pattern positions against ZXing, the format and
+  version information against the BCH codes they encode.
+- **Version selection** (`VersionPlannerTest`). Binary payloads of every length up to the version 40
+  maximum, at each ECC level, must get the smallest version they fit into. There is no such sweep for
+  the other modes.
 - **Exhaustive oracle** (`SegmentCompactionTest.matchesExhaustiveOptimum`). Compaction claims the
   shortest bit stream of *any* segmentation, so it is held to a brute-force search over the
   segmentations of the bytes. The oracle shares neither the blocks, the cost model nor the length

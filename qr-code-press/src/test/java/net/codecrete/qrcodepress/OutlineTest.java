@@ -31,20 +31,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class OutlineTest {
 
-    static List<VerifiedData.QrCodeCase> cases() {
-        return VerifiedData.qrCodeCases();
-    }
-
     @ParameterizedTest(name = "case {0}")
-    @MethodSource("cases")
+    @MethodSource("net.codecrete.qrcodepress.VerifiedData#qrCodeCases")
     @DisplayName("filling the outlines reproduces exactly the dark modules")
     void outlinesFillToTheDarkModules(VerifiedData.QrCodeCase testCase) {
-        var qrCode = QrCode.builder()
-                .segments(VerifiedData.segments(testCase.textIndex()))
-                .errorCorrection(Ecc.of(testCase.requestedEcc()))
-                .versionRange(testCase.minVersion(), testCase.maxVersion())
-                .boostErrorCorrection(testCase.boostEcc())
-                .build();
+        var qrCode = testCase.builder().build();
 
         var polygons = qrCode.toOutlines();
 
@@ -75,14 +66,14 @@ class OutlineTest {
                 var from = vertices.get(i);
                 var to = vertices.get((i + 1) % count);
                 var horizontal = from.y() == to.y();
-                assertThat(horizontal ? from.x() != to.x() : from.x() == to.x())
+                assertThat(horizontal)
                         .withFailMessage("edge %s to %s is not axis-parallel", from, to)
-                        .isTrue();
+                        .isSameAs(from.x() != to.x());
 
                 var next = vertices.get((i + 2) % count);
-                assertThat(horizontal ? next.y() != to.y() : next.y() == to.y())
+                assertThat(horizontal)
                         .withFailMessage("edges do not alternate at %s", to)
-                        .isTrue();
+                        .isSameAs(next.y() != to.y());
             }
 
             var start = vertices.get(0);

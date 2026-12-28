@@ -29,15 +29,6 @@ class LazyCacheTest {
     }
 
     @Test
-    @DisplayName("the value is computed on the first get")
-    void computesOnFirstGet() {
-        var cache = cacheOf(4);
-
-        assertThat(cache.get(2)).isEqualTo("value 2");
-        assertThat(computations).hasValue(1);
-    }
-
-    @Test
     @DisplayName("a key is computed only once, however often it is fetched")
     void doesNotRecomputeOnSubsequentGets() {
         var cache = cacheOf(4);

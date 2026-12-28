@@ -17,7 +17,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
+import static net.codecrete.qrcodepress.SegmentTestSupport.parityOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -47,7 +49,7 @@ class QrCodeSequenceTest {
         assertThat(qrCodes).hasSizeGreaterThan(1);
         var decoded = new StringBuilder();
         for (var i = 0; i < qrCodes.size(); i += 1) {
-            var result = ZxingSupport.decode(ZxingSupport.toBitMatrix(qrCodes.get(i)));
+            var result = ZxingSupport.decode(qrCodes.get(i));
 
             assertThat(result.getErrorsCorrected()).as("errors corrected").isZero();
             assertThat(result.hasStructuredAppend()).as("structured append").isTrue();
@@ -70,11 +72,7 @@ class QrCodeSequenceTest {
         var qrCodes = sequenceBuilder(text, 10, 29).build();
 
         assertThat(qrCodes).hasSizeGreaterThan(1);
-        var decoded = new StringBuilder();
-        for (var qrCode : qrCodes)
-            decoded.append(ZxingSupport.decode(ZxingSupport.toBitMatrix(qrCode)).getText());
-
-        assertThat(decoded).hasToString(text);
+        assertThat(decodeAll(qrCodes)).isEqualTo(text);
     }
 
     @Test
@@ -131,11 +129,7 @@ class QrCodeSequenceTest {
         // Every QR code is decoded on its own, so a text that comes back intact is one whose ECI
         // segment sits on every QR code rather than on the first alone.
         assertThat(qrCodes).hasSizeGreaterThan(1);
-        var decoded = new StringBuilder();
-        for (var qrCode : qrCodes)
-            decoded.append(ZxingSupport.decode(ZxingSupport.toBitMatrix(qrCode)).getText());
-
-        assertThat(decoded).hasToString(text);
+        assertThat(decodeAll(qrCodes)).isEqualTo(text);
     }
 
     @Test
@@ -162,7 +156,7 @@ class QrCodeSequenceTest {
         assertThat(qrCodes).hasSizeGreaterThan(1);
         var decoded = new StringBuilder();
         for (var qrCode : qrCodes)
-            decoded.append(ZxingSupport.decode(ZxingSupport.toBitMatrix(qrCode), charset).getText());
+            decoded.append(ZxingSupport.decode(qrCode, charset).getText());
 
         assertThat(decoded).hasToString(text);
     }
@@ -227,7 +221,7 @@ class QrCodeSequenceTest {
         var qrCodes = sequenceBuilder(text, 1, 40).build();
 
         assertThat(qrCodes).hasSize(1);
-        var result = ZxingSupport.decode(ZxingSupport.toBitMatrix(qrCodes.get(0)));
+        var result = ZxingSupport.decode(qrCodes.get(0));
         assertThat(result.getText()).isEqualTo(text);
         assertThat(result.hasStructuredAppend()).as("structured append").isFalse();
         assertThat(qrCodes.get(0).getVersion()).as("version").isEqualTo(1);
@@ -353,11 +347,11 @@ class QrCodeSequenceTest {
                 .versionRange(minVersion, maxVersion);
     }
 
-    /** Returns the parity a Structured Append sequence of the text carries. */
-    private static int parityOf(String text) {
-        var parity = 0;
-        for (var b : text.getBytes(StandardCharsets.ISO_8859_1))
-            parity ^= b & 0xff;
-        return parity;
+    /** Decodes every QR code on its own and returns the joined text. */
+    private static String decodeAll(List<QrCode> qrCodes) throws ChecksumException, FormatException {
+        var decoded = new StringBuilder();
+        for (var qrCode : qrCodes)
+            decoded.append(ZxingSupport.decode(qrCode).getText());
+        return decoded.toString();
     }
 }

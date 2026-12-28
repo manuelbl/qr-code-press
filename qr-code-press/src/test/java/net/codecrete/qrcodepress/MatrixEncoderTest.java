@@ -61,10 +61,7 @@ class MatrixEncoderTest {
     void maskPairCarriesTheTranspose(int version, int pattern) {
         var maskPair = MatrixEncoder.maskPair(pattern, version);
 
-        var expected = maskPair.rows().copy();
-        TestMatrices.naiveTranspose(expected);
-
-        TestMatrices.assertMatricesEqual(expected, maskPair.columns());
+        TestMatrices.assertTransposed(maskPair.rows(), maskPair.columns());
     }
 
     @ParameterizedTest(name = "version {0}, pattern {1}")
@@ -72,10 +69,7 @@ class MatrixEncoderTest {
     @DisplayName("masks nothing outside the payload area")
     void maskCoversThePayloadAreaOnly(int version, int pattern) {
         var outside = MatrixEncoder.maskPair(pattern, version).rows().copy();
-
-        var reserved = FixedPatterns.payloadAreaMap(version).copy();
-        reserved.invert();
-        outside.and(reserved);
+        outside.and(FixedPatterns.build(version).reserved());
 
         assertThat(outside.popCount()).isZero();
     }
@@ -105,9 +99,7 @@ class MatrixEncoderTest {
         assertThat(modules.popCount()).as("modules set").isEqualTo(8 * codewords.length);
 
         var outside = modules.copy();
-        var reserved = FixedPatterns.payloadAreaMap(version).copy();
-        reserved.invert();
-        outside.and(reserved);
+        outside.and(FixedPatterns.build(version).reserved());
         assertThat(outside.popCount()).as("modules set outside the payload area").isZero();
     }
 
@@ -118,10 +110,10 @@ class MatrixEncoderTest {
         var targets = MatrixEncoder.payloadTargets(version);
         var payloadArea = FixedPatterns.payloadAreaMap(version);
 
-        assertThat(targets).as("table length").hasSize(payloadArea.popCount())
-                .doesNotHaveDuplicates();
+        assertThat(targets).as("table length").hasSize(payloadArea.popCount());
 
-        // Writing every address back has to reproduce the payload area.
+        // Writing every address back has to reproduce the payload area. With as many addresses as
+        // modules, that rules out duplicates as well.
         var covered = new BitMatrix(QrCodeParameters.size(version));
         for (var target : targets)
             covered.orBit(target, 1);
@@ -183,9 +175,7 @@ class MatrixEncoderTest {
 
         MatrixEncoder.drawFormatInformation(scoringMatrix, 2, 5);
 
-        var expected = scoringMatrix.rows().copy();
-        TestMatrices.naiveTranspose(expected);
-        TestMatrices.assertMatricesEqual(expected, scoringMatrix.columns());
+        TestMatrices.assertTransposed(scoringMatrix.rows(), scoringMatrix.columns());
     }
 
     // endregion
@@ -194,18 +184,7 @@ class MatrixEncoderTest {
 
     @ParameterizedTest(name = "pattern {0}")
     @ValueSource(ints = { 0, 1, 2, 3, 4, 5, 6, 7 })
-    @DisplayName("applies the mask pattern the caller pins")
-    void honoursTheForcedMask(int pattern) {
-        var codewords = codewordsFor(4);
-
-        var encoded = MatrixEncoder.encode(codewords, 4, 1, pattern, null);
-
-        assertThat(encoded.mask()).isEqualTo(pattern);
-    }
-
-    @ParameterizedTest(name = "pattern {0}")
-    @ValueSource(ints = { 0, 1, 2, 3, 4, 5, 6, 7 })
-    @DisplayName("produces the same symbol whether or not the penalty scores are collected")
+    @DisplayName("applies the pinned mask pattern, whether or not the penalty scores are collected")
     void forcedMaskProducesTheSameSymbolWithAndWithoutDiagnostics(int pattern) {
         var codewords = codewordsFor(4);
 
@@ -213,7 +192,8 @@ class MatrixEncoderTest {
         var scored = MatrixEncoder.encode(codewords, 4, 1, pattern,
                 new PenaltyScore[PATTERN_COUNT]);
 
-        assertThat(scored.mask()).isEqualTo(plain.mask());
+        assertThat(plain.mask()).isEqualTo(pattern);
+        assertThat(scored.mask()).isEqualTo(pattern);
         TestMatrices.assertMatricesEqual(plain.modules(), scored.modules());
     }
 
@@ -246,7 +226,7 @@ class MatrixEncoderTest {
     // endregion
 
     static Stream<Arguments> sampleMasks() {
-        return Arrays.stream(VerifiedData.SAMPLE_VERSIONS).boxed()
+        return Arrays.stream(VerifiedDataExport.SAMPLE_VERSIONS).boxed()
                 .flatMap(version -> IntStream.range(0, PATTERN_COUNT)
                         .mapToObj(pattern -> arguments(version, pattern)));
     }

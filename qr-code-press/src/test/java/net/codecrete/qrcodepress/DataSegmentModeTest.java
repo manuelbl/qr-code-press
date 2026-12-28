@@ -37,7 +37,6 @@ class DataSegmentModeTest {
     @DisplayName("the mode indicators are the ones of the specification")
     void modeIndicators(DataSegmentMode mode, int expected) {
         assertThat(mode.modeIndicator()).isEqualTo(expected);
-        assertThat(mode.modeIndicator()).isBetween(0, 15);
     }
 
     @ParameterizedTest

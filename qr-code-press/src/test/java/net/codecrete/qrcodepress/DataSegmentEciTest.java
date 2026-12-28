@@ -12,12 +12,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.stream.Stream;
 
 import static net.codecrete.qrcodepress.SegmentTestSupport.codewords;
-import static net.codecrete.qrcodepress.SegmentTestSupport.encode;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
@@ -40,27 +38,7 @@ class DataSegmentEciTest {
         var segment = new DataSegmentEci(Eci.of(value));
 
         assertThat(codewords(segment)).containsExactly(expected);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = { 0, 127, 128, 16383, 16384, 999999 })
-    @DisplayName("decodes back to the designator that was encoded")
-    void encodeDecodeEci(int value) {
-        var segment = new DataSegmentEci(Eci.of(value));
-
-        var bitStream = encode(segment);
-
-        assertThat(bitStream.length()).isEqualTo(segment.encodedLength());
-        assertThat(decodeEci(bitStream)).isEqualTo(value);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = { 0, 127, 128, 16383, 16384, 999999 })
-    @DisplayName("the encoded length is a whole number of bytes")
-    void encodedLength(int value) {
-        var segment = new DataSegmentEci(Eci.of(value));
-
-        assertThat(segment.encodedLength()).isIn(8, 16, 24);
+        assertThat(segment.encodedLength()).isEqualTo(8 * expected.length);
         assertThat(segment.totalLength(1)).isEqualTo(4 + segment.encodedLength());
     }
 
@@ -73,14 +51,5 @@ class DataSegmentEciTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new DataSegmentEci(Eci.AUTOMATIC))
                 .withMessageContaining("Eci.AUTOMATIC");
-    }
-
-    private static int decodeEci(BitStream bitStream) {
-        var leadingBits = bitStream.extractBits(0, 2);
-        if (leadingBits <= 1)
-            return bitStream.extractBits(1, 7);
-        if (leadingBits == 2)
-            return bitStream.extractBits(2, 14);
-        return bitStream.extractBits(4, 20);
     }
 }

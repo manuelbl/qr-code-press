@@ -85,16 +85,7 @@ class RectangleTest {
     void mergingReducesTheNumberOfShapes() {
         var qrCode = QrCode.encodeText("Hello, world!", Ecc.MEDIUM);
 
-        var darkModules = 0;
-        for (var y = 0; y < qrCode.getSize(); y += 1) {
-            for (var x = 0; x < qrCode.getSize(); x += 1) {
-                if (qrCode.getModule(x, y)) {
-                    darkModules += 1;
-                }
-            }
-        }
-
-        assertThat(qrCode.toRectangles()).hasSizeLessThan(darkModules / 2);
+        assertThat(qrCode.toRectangles()).hasSizeLessThan(qrCode.modules().popCount() / 2);
     }
 
     @Test

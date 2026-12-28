@@ -17,13 +17,13 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.toMap;
 import static net.codecrete.qrcodepress.QrCodeParameters.MAX_VERSION;
 import static net.codecrete.qrcodepress.QrCodeParameters.MIN_VERSION;
+import static net.codecrete.qrcodepress.TestMatrices.pseudoRandomBytes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -200,12 +200,5 @@ class CodewordsTest {
         for (var i = 0; i < length; i += 1)
             padding[i] = i % 2 == 0 ? PAD_EC : PAD_11;
         return padding;
-    }
-
-    /** Returns reproducible pseudo-random bytes, so a failure can be reproduced from its name. */
-    private static byte[] pseudoRandomBytes(int length, long seed) {
-        var data = new byte[length];
-        new Random(seed).nextBytes(data);
-        return data;
     }
 }

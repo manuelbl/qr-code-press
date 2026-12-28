@@ -33,7 +33,7 @@ import java.util.stream.IntStream;
 final class ZxingSupport {
 
     /** ZXing's error correction levels, in this library's index order (0&ndash;3 = L/M/Q/H). */
-    private static final ErrorCorrectionLevel[] ECC_LEVELS = {
+    static final ErrorCorrectionLevel[] ECC_LEVELS = {
             ErrorCorrectionLevel.L, ErrorCorrectionLevel.M, ErrorCorrectionLevel.Q, ErrorCorrectionLevel.H
     };
 
@@ -113,6 +113,18 @@ final class ZxingSupport {
     }
 
     /**
+     * Decodes a QR code with ZXing.
+     *
+     * @param qrCode the QR code
+     * @return the decoding result
+     * @throws ChecksumException if the error correction data does not add up
+     * @throws FormatException   if the symbol is malformed
+     */
+    static DecoderResult decode(QrCode qrCode) throws ChecksumException, FormatException {
+        return decode(toBitMatrix(qrCode));
+    }
+
+    /**
      * Decodes a matrix of modules with ZXing.
      * <p>
      * The decoder is driven directly, without the detector in front of it: this library produces
@@ -131,22 +143,22 @@ final class ZxingSupport {
     }
 
     /**
-     * Decodes a matrix of modules with ZXing, reading the payload as the specified character set.
+     * Decodes a QR code with ZXing, reading the payload as the specified character set.
      * <p>
      * The character set is a hint, used where the QR code announces none of its own. An ECI segment
      * in the symbol overrides it, so a text that only decodes correctly with the hint is one that
      * carries no ECI segment.
      * </p>
      *
-     * @param bits    the matrix
+     * @param qrCode  the QR code
      * @param charset the character set to assume
      * @return the decoding result
      * @throws ChecksumException if the error correction data does not add up
      * @throws FormatException   if the symbol is malformed
      */
-    static DecoderResult decode(com.google.zxing.common.BitMatrix bits, Charset charset)
+    static DecoderResult decode(QrCode qrCode, Charset charset)
             throws ChecksumException, FormatException {
-        return new Decoder().decode(bits, Map.of(DecodeHintType.CHARACTER_SET, charset.name()));
+        return new Decoder().decode(toBitMatrix(qrCode), Map.of(DecodeHintType.CHARACTER_SET, charset.name()));
     }
 
     private static Version.ECBlocks blocks(int version, int ecc) {

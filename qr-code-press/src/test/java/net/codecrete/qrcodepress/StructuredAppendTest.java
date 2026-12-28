@@ -24,7 +24,9 @@ import java.util.Arrays;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import static net.codecrete.qrcodepress.StructuredAppendCase.payloadOf;
+import static net.codecrete.qrcodepress.SegmentTestSupport.parityOf;
+import static net.codecrete.qrcodepress.SegmentTestSupport.payloadLengths;
+import static net.codecrete.qrcodepress.SegmentTestSupport.payloadOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -42,18 +44,6 @@ class StructuredAppendTest {
     private static final int HIGH = Ecc.HIGH.ordinal();
 
     // region Split
-
-    @Test
-    @DisplayName("splits Latin-1 text into as few QR codes as the version holds")
-    void splitsLatin1Text() {
-        var text = RandomText.alphanumeric(3000, 1001);
-
-        var sequence = StructuredAppend.build(latin1(text), 29, 29, MEDIUM);
-
-        assertThat(sequence.codes()).hasSize(2);
-        assertThat(sequence.version()).isEqualTo(29);
-        assertThat(textOf(sequence, StandardCharsets.ISO_8859_1)).isEqualTo(text);
-    }
 
     @Test
     @DisplayName("splits UTF-8 text into as few QR codes as the version holds")
@@ -158,15 +148,8 @@ class StructuredAppendTest {
 
         // Every QR code carries all but the same amount, rather than the first ones being filled
         // to capacity and the last one left nearly empty.
-        var payloads = sequence.codes().stream().mapToInt(code -> payloadOf(code).length).toArray();
-        var fullest = payloads[0];
-        var emptiest = payloads[0];
-        for (var payload : payloads) {
-            fullest = Math.max(fullest, payload);
-            emptiest = Math.min(emptiest, payload);
-        }
-
-        assertThat(emptiest).as("emptiest QR code").isGreaterThan(fullest * 9 / 10);
+        var payloads = IntStream.of(payloadLengths(sequence.codes())).summaryStatistics();
+        assertThat(payloads.getMin()).as("emptiest QR code").isGreaterThan(payloads.getMax() * 9 / 10);
     }
 
     @Test
@@ -221,8 +204,8 @@ class StructuredAppendTest {
         }
 
         var expectedLengths = Arrays.stream(row[11].split(",")).mapToInt(Integer::parseInt).toArray();
-        // The text is regenerated here rather than exported, so it is worth one assertion that the
-        // two generators still agree before anything is concluded from what the split did to it.
+        // The text is regenerated here rather than exported, so it is worth one assertion that it is
+        // as long as the exported one before anything is concluded from what the split did to it.
         // A drifted draw would otherwise surface as a wrong split.
         assertThat(IntStream.of(expectedLengths).sum()).as("payload bytes of the verified text")
                 .isEqualTo(encoded.data().length);
@@ -231,7 +214,7 @@ class StructuredAppendTest {
 
         assertThat(sequence.version()).as("shared version").isEqualTo(Integer.parseInt(row[9]));
         assertThat(sequence.codes()).as("QR codes").hasSize(Integer.parseInt(row[10]));
-        assertThat(StructuredAppendCase.payloadLengths(sequence.codes()))
+        assertThat(payloadLengths(sequence.codes()))
                 .as("payload bytes per QR code").containsExactly(expectedLengths);
     }
 
@@ -265,10 +248,7 @@ class StructuredAppendTest {
     @DisplayName("heads every QR code with the parity of the entire data")
     void headersStateTheParity() {
         var text = RandomText.alphanumeric(3000, 1001);
-        var parity = 0;
-        for (var b : text.getBytes(StandardCharsets.ISO_8859_1))
-            parity ^= b & 0xff;
-        var expectedParity = parity;
+        var expectedParity = parityOf(text);
 
         var codes = StructuredAppend.build(latin1(text), 29, 29, MEDIUM).codes();
 

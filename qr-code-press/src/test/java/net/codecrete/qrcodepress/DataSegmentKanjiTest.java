@@ -105,10 +105,10 @@ class DataSegmentKanjiTest {
                 .isThrownBy(() -> DataSegmentKanji.checkEncodable(sliceOfShiftJis("希望")));
 
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> DataSegmentKanji.checkEncodable(ByteSlice.of("ab".getBytes(SHIFT_JIS))))
+                .isThrownBy(() -> DataSegmentKanji.checkEncodable(sliceOfShiftJis("ab")))
                 .withMessageContaining("at index 0");
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> DataSegmentKanji.checkEncodable(ByteSlice.of("希ab".getBytes(SHIFT_JIS))))
+                .isThrownBy(() -> DataSegmentKanji.checkEncodable(sliceOfShiftJis("希ab")))
                 .withMessageContaining("at index 2");
 
         // a trailing byte without a partner is not reported

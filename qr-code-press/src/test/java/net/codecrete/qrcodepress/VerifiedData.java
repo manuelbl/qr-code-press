@@ -41,14 +41,6 @@ final class VerifiedData {
 
     private static final HexFormat HEX = HexFormat.of();
 
-    /**
-     * The versions the exporter dumped in full, chosen for their structural differences.
-     * <p>
-     * It is the exporter's choice, so it is stated there and only read here.
-     * </p>
-     */
-    static final int[] SAMPLE_VERSIONS = VerifiedDataExport.SAMPLE_VERSIONS;
-
     private VerifiedData() {
         // non-instantiable
     }
@@ -108,7 +100,6 @@ final class VerifiedData {
      * @param name the file name, relative to the input directory
      * @return the rows, each split into its columns
      */
-    @SuppressWarnings("SameParameterValue")
     static List<String[]> readInputTsv(String name) {
         return rowsOf(readInput(name));
     }
@@ -149,16 +140,25 @@ final class VerifiedData {
      * @param index            the case index, which also names the file of expected modules,
      *                         {@code verified/qrcodes/<case>.txt}
      * @param textIndex        the index of the payload text
-     * @param requestedEcc     the requested error correction level (0&ndash;3)
+     * @param requestedEcc     the requested error correction level
      * @param minVersion       the smallest acceptable version
      * @param maxVersion       the largest acceptable version
      * @param boostEcc         whether the error correction level was allowed to be raised
-     * @param effectiveEcc     the error correction level of the resulting QR code (0&ndash;3)
+     * @param effectiveEcc     the error correction level of the resulting QR code
      * @param effectiveVersion the version of the resulting QR code
      * @param effectiveMask    the mask of the resulting QR code (0&ndash;7)
      */
-    record QrCodeCase(int index, int textIndex, int requestedEcc, int minVersion, int maxVersion,
-                      boolean boostEcc, int effectiveEcc, int effectiveVersion, int effectiveMask) {
+    record QrCodeCase(int index, int textIndex, Ecc requestedEcc, int minVersion, int maxVersion,
+                      boolean boostEcc, Ecc effectiveEcc, int effectiveVersion, int effectiveMask) {
+
+        /** Returns a builder set up with the segments and the parameters of the case. */
+        QrCodeBuilder builder() {
+            return QrCode.builder()
+                    .segments(VerifiedData.segments(textIndex))
+                    .errorCorrection(requestedEcc)
+                    .versionRange(minVersion, maxVersion)
+                    .boostErrorCorrection(boostEcc);
+        }
     }
 
     /**
@@ -168,9 +168,9 @@ final class VerifiedData {
      */
     static List<QrCodeCase> qrCodeCases() {
         return readTsv("qrcodes.tsv").stream()
-                .map(row -> new QrCodeCase(Integer.parseInt(row[0]), Integer.parseInt(row[1]), Ecc.valueOf(row[2]).ordinal(),
+                .map(row -> new QrCodeCase(Integer.parseInt(row[0]), Integer.parseInt(row[1]), Ecc.valueOf(row[2]),
                         Integer.parseInt(row[3]), Integer.parseInt(row[4]), Boolean.parseBoolean(row[5]),
-                        Ecc.valueOf(row[6]).ordinal(), Integer.parseInt(row[7]), Integer.parseInt(row[8])))
+                        Ecc.valueOf(row[6]), Integer.parseInt(row[7]), Integer.parseInt(row[8])))
                 .toList();
     }
 
@@ -188,14 +188,6 @@ final class VerifiedData {
     // endregion
 
     // region Payload texts
-
-    /**
-     * The version the exporter built the segments for.
-     * <p>
-     * It is the exporter's choice, so it is stated there and only read here.
-     * </p>
-     */
-    private static final int SEGMENT_VERSION = VerifiedDataExport.SEGMENT_VERSION;
 
     private static final Map<Integer, List<DataSegment>> SEGMENTS = new ConcurrentHashMap<>();
 
@@ -228,7 +220,16 @@ final class VerifiedData {
      * @return the designator
      */
     static Eci eci(int textIndex) {
-        var designator = readInputTsv("texts.tsv").get(textIndex)[2];
+        return parseEci(readInputTsv("texts.tsv").get(textIndex)[2]);
+    }
+
+    /**
+     * Parses an ECI designator of the text manifest.
+     *
+     * @param designator {@code auto} or a numeric value
+     * @return the designator
+     */
+    static Eci parseEci(String designator) {
         return "auto".equals(designator) ? Eci.AUTOMATIC : Eci.of(Integer.parseInt(designator));
     }
 
@@ -244,7 +245,7 @@ final class VerifiedData {
      */
     static List<DataSegment> segments(int textIndex) {
         return SEGMENTS.computeIfAbsent(textIndex, index -> List.copyOf(SegmentTestSupport.segmentText(
-                text(index), eci(index), SEGMENT_VERSION)));
+                text(index), eci(index), VerifiedDataExport.SEGMENT_VERSION)));
     }
 
     // endregion

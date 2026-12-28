@@ -16,7 +16,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -154,10 +153,8 @@ class FixedPatternsTest {
         // Version 7 places one alignment pattern at (22, 22), clear of every other fixed pattern.
         var drawn = FixedPatterns.build(7).drawn();
 
-        var pattern = Stream.of(20, 21, 22, 23, 24)
-                .map(y -> IntStream.rangeClosed(20, 24)
-                        .mapToObj(x -> drawn.get(x, y) ? "#" : ".")
-                        .reduce("", String::concat))
+        var pattern = TestMatrices.rowsOf(drawn).subList(20, 25).stream()
+                .map(row -> row.substring(20, 25))
                 .toList();
 
         assertThat(pattern).containsExactly("#####", "#...#", "#.#.#", "#...#", "#####");
@@ -173,8 +170,7 @@ class FixedPatternsTest {
     @Test
     @DisplayName("places no alignment pattern in version 1")
     void placesNoAlignmentPatternInVersionOne() {
-        // Version 1 is nothing but the three finders, the timing patterns and the dark module, so
-        // the reserved area is what those add up to.
+        // (10, 10) is clear of every other fixed pattern.
         var reserved = FixedPatterns.build(1).reserved();
 
         assertThat(reserved.get(10, 10)).isFalse();
@@ -183,7 +179,7 @@ class FixedPatternsTest {
     // endregion
 
     static Stream<Arguments> sampleVersions() {
-        return Arrays.stream(VerifiedData.SAMPLE_VERSIONS).mapToObj(Arguments::arguments);
+        return Arrays.stream(VerifiedDataExport.SAMPLE_VERSIONS).mapToObj(Arguments::arguments);
     }
 
     private static List<String> dump(int version, String view) {

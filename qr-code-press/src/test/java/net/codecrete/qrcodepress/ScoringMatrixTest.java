@@ -12,32 +12,31 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static net.codecrete.qrcodepress.TestMatrices.assertMatricesEqual;
+import static net.codecrete.qrcodepress.TestMatrices.assertTransposed;
 import static net.codecrete.qrcodepress.TestMatrices.codewordsFor;
-import static net.codecrete.qrcodepress.TestMatrices.naiveTranspose;
 import static net.codecrete.qrcodepress.TestMatrices.pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Scoring matrix tests.
  * <p>
- * The versions here &mdash; 1, 11, 12 and 40 &mdash; are the smallest and largest of each
- * {@link BitMatrix} row layout, so both the compact and the wide layout are covered on either side
- * of the boundary at 64 columns.
+ * The versions here are the smallest and largest of each {@link BitMatrix} row layout, so every
+ * layout is covered on either side of its boundaries.
  * </p>
  */
 class ScoringMatrixTest {
 
     @ParameterizedTest(name = "version {0}")
-    @ValueSource(ints = { 1, 11, 12, 40 })
+    @ValueSource(ints = { 1, 11, 12, 27, 28, 40 })
     @DisplayName("the column view is the transpose of the row view")
     void columnsAreTransposeOfRows(int version) {
         var matrix = symbolOf(version);
 
-        assertColumnsAreTranspose(matrix);
+        assertTransposed(matrix.rows(), matrix.columns());
     }
 
     @ParameterizedTest(name = "version {0}")
-    @ValueSource(ints = { 1, 11, 12, 40 })
+    @ValueSource(ints = { 1, 11, 12, 27, 28, 40 })
     @DisplayName("the row view is the symbol: the fixed patterns with the payload filled in")
     void rowsAreTheSymbol(int version) {
         var codewords = codewordsFor(version);
@@ -51,34 +50,23 @@ class ScoringMatrixTest {
     }
 
     @ParameterizedTest(name = "version {0}")
-    @ValueSource(ints = { 1, 11, 12, 40 })
-    @DisplayName("XOR keeps both views in sync")
+    @ValueSource(ints = { 1, 11, 12, 27, 28, 40 })
+    @DisplayName("XOR applies the mask and keeps both views in sync")
     void xorKeepsViewsInSync(int version) {
         var matrix = symbolOf(version);
-
-        matrix.xor(maskPair(QrCodeParameters.size(version), 0xABCDEF));
-
-        assertColumnsAreTranspose(matrix);
-    }
-
-    @ParameterizedTest(name = "version {0}")
-    @ValueSource(ints = { 1, 12, 40 })
-    @DisplayName("XOR twice restores the matrix and stays in sync")
-    void xorTwiceRestoresAndStaysInSync(int version) {
-        var matrix = symbolOf(version);
-        var original = matrix.rows().copy();
         var mask = maskPair(QrCodeParameters.size(version), 0xABCDEF);
+        var expected = matrix.rows().copy();
+        expected.xor(mask.rows());
 
         matrix.xor(mask);
-        matrix.xor(mask);
 
-        assertMatricesEqual(original, matrix.rows());
-        assertColumnsAreTranspose(matrix);
+        assertMatricesEqual(expected, matrix.rows());
+        assertTransposed(matrix.rows(), matrix.columns());
     }
 
     @SuppressWarnings("SuspiciousNameCombination")
     @ParameterizedTest(name = "version {0}")
-    @ValueSource(ints = { 1, 11, 12, 40 })
+    @ValueSource(ints = { 1, 11, 12, 27, 28, 40 })
     @DisplayName("setting a format bit updates both views")
     void setFormatBitUpdatesBothViews(int version) {
         var matrix = symbolOf(version);
@@ -102,7 +90,7 @@ class ScoringMatrixTest {
             assertThat(matrix.columns().get(y, x)).isEqualTo(value);
         }
 
-        assertColumnsAreTranspose(matrix);
+        assertTransposed(matrix.rows(), matrix.columns());
     }
 
     @ParameterizedTest(name = "version {0}")
@@ -134,12 +122,5 @@ class ScoringMatrixTest {
         var columns = rows.copy();
         columns.transpose();
         return new MaskPair(rows, columns);
-    }
-
-    private static void assertColumnsAreTranspose(ScoringMatrix matrix) {
-        var transposed = matrix.rows().copy();
-        naiveTranspose(transposed);
-
-        assertMatricesEqual(transposed, matrix.columns());
     }
 }

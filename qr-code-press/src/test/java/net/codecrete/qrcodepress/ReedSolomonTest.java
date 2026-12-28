@@ -15,10 +15,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Arrays;
-import java.util.Random;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import static net.codecrete.qrcodepress.TestMatrices.pseudoRandomBytes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
@@ -139,12 +139,5 @@ class ReedSolomonTest {
         var codewords = new byte[capacity];
         ReedSolomon.forCapacity(capacity).computeErrorCorrection(data, codewords, 0, 1);
         return codewords;
-    }
-
-    /** Returns reproducible pseudo-random bytes, so a failure can be reproduced from its name. */
-    private static byte[] pseudoRandomBytes(int length, long seed) {
-        var data = new byte[length];
-        new Random(seed).nextBytes(data);
-        return data;
     }
 }

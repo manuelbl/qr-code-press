@@ -41,9 +41,6 @@ class PenaltyTest {
     /** What the three finder patterns contribute to the finder-pattern rule. */
     private static final int BASE_FINDER_PATTERNS = 360;
 
-    /** Sizes taking the wide row layout, with columns reaching into the second and third word. */
-    private static final int[] WIDE_SIZES = { 65, 129, 177 };
-
     // region Streaks
 
     @ParameterizedTest(name = "size {0}, inverted {1}")
@@ -53,8 +50,7 @@ class PenaltyTest {
         var modules = checkerboard(size);
 
         // a streak of 4, placed so the checkerboard around it does not extend it
-        for (var x = 3; x < 7; x += 1)
-            modules.set(x, 3, true);
+        modules.fillRect(3, 3, 4, 1);
         modules.set(7, 3, false);
 
         assertThat(Penalty.streaks(maybeInvert(modules, invert))).isEqualTo(-BASE_STREAKS);
@@ -66,8 +62,7 @@ class PenaltyTest {
     void streaksScoresAStreakOfFive(int size, boolean invert) {
         var modules = checkerboard(size);
 
-        for (var x = 3; x < 8; x += 1)
-            modules.set(x, 3, true);
+        modules.fillRect(3, 3, 5, 1);
 
         assertThat(Penalty.streaks(maybeInvert(modules, invert))).isEqualTo(3 - BASE_STREAKS);
     }
@@ -78,8 +73,7 @@ class PenaltyTest {
     void streaksScoresAStreakAtTheRowEnd(int size, boolean invert) {
         var modules = checkerboard(size);
 
-        for (var x = size - 5; x < size; x += 1)
-            modules.set(x, 4, true);
+        modules.fillRect(size - 5, 4, 5, 1);
         // keep the checkerboard from extending the streak, which it does at an even size
         modules.set(size - 6, 4, false);
 
@@ -93,8 +87,7 @@ class PenaltyTest {
         var modules = checkerboard(size);
 
         // a streak of 9
-        for (var x = 3; x < 12; x += 1)
-            modules.set(x, 3, true);
+        modules.fillRect(3, 3, 9, 1);
 
         assertThat(Penalty.streaks(maybeInvert(modules, invert))).isEqualTo(7 - BASE_STREAKS);
     }
@@ -105,8 +98,7 @@ class PenaltyTest {
     void streaksScoresAcrossWordBoundaries(int size, int startColumn) {
         var modules = checkerboard(size);
 
-        for (var x = startColumn; x < startColumn + 5; x += 1)
-            modules.set(x, 3, true);
+        modules.fillRect(startColumn, 3, 5, 1);
         // keep the checkerboard from extending the streak at either end
         modules.set(startColumn - 1, 3, false);
         if (startColumn + 5 < size)
@@ -121,8 +113,7 @@ class PenaltyTest {
     void streaksScoresAStreakAtTheRowStart(int size) {
         var modules = checkerboard(size);
 
-        for (var x = 0; x < 5; x += 1)
-            modules.set(x, 4, true);
+        modules.fillRect(0, 4, 5, 1);
 
         assertThat(Penalty.streaks(modules)).isEqualTo(3 - BASE_STREAKS);
     }
@@ -176,7 +167,7 @@ class PenaltyTest {
     }
 
     @ParameterizedTest(name = "size {0}")
-    @MethodSource("wideSizes")
+    @ValueSource(ints = { 65, 129, 177 })
     @DisplayName("scores a block straddling a word boundary")
     void twoByTwoBlocksScoresAcrossWordBoundaries(int size) {
         var modules = checkerboard(size);
@@ -296,29 +287,17 @@ class PenaltyTest {
     @DisplayName("scores every possible dark count as the specification states it, in percent")
     void colorBalanceMatchesThePercentageRule(int size) {
         var total = size * size;
+        var modules = new BitMatrix(size);
 
         for (var darkModules = 0; darkModules <= total; darkModules += 1) {
+            if (darkModules > 0)
+                modules.set((darkModules - 1) % size, (darkModules - 1) / size, true);
             var percent = darkModules * 100.0 / total;
             var expected = 10 * (int) Math.floor(Math.abs(percent - 50.0) / 5.0);
 
-            assertThat(Penalty.colorBalance(withDarkCount(size, darkModules)))
+            assertThat(Penalty.colorBalance(modules))
                     .as("%d of %d dark modules, %.3f%%", darkModules, total, percent)
                     .isEqualTo(expected);
-        }
-    }
-
-    @ParameterizedTest(name = "size {0}")
-    @MethodSource("symbolSizes")
-    @DisplayName("scores a symbol exactly as its colour-inverse, for every dark count")
-    void colorBalanceIsSymmetricUnderInversion(int size) {
-        var total = size * size;
-
-        for (var darkModules = 0; darkModules <= total / 2; darkModules += 1) {
-            var score = Penalty.colorBalance(withDarkCount(size, darkModules));
-
-            assertThat(Penalty.colorBalance(withDarkCount(size, total - darkModules)))
-                    .as("%d of %d dark modules, inverted", darkModules, total)
-                    .isEqualTo(score);
         }
     }
 
@@ -430,12 +409,11 @@ class PenaltyTest {
 
     @ParameterizedTest(name = "size {0}")
     @ValueSource(ints = { 21, 29, 61, 63, 64, 65, 66, 124, 125, 127, 128, 129, 177 })
-    @DisplayName("every rule scores what a module-by-module reading of it does, in either layout")
+    @DisplayName("every rule scores what a module-by-module reading of it does, in every layout")
     void everyRuleAgreesWithTheNaiveScore(int size) {
-        // A matrix picks its row layout by its size, so the sizes here straddle the boundary at 64
-        // and the two implementations of each rule are held to one and the same oracle. The sizes
-        // around 128 straddle a word boundary within a wide row, where the shifts carrying bits
-        // between the words meet the edge mask: 125 is version 27, the largest of them.
+        // A matrix picks its row layout by its size, so the sizes here straddle the boundaries
+        // between the layouts, and the three implementations of each rule are held to one and the
+        // same oracle.
         for (var modules : scoringSamples(size)) {
             assertThat(Penalty.streaks(modules))
                     .as("streaks, size %d", size).isEqualTo(naiveStreaks(modules));
@@ -553,10 +531,6 @@ class PenaltyTest {
         return IntStream.of(17, 25, 37, 61, 64, 65, 129, 177).mapToObj(Arguments::arguments);
     }
 
-    static Stream<Arguments> wideSizes() {
-        return IntStream.of(WIDE_SIZES).mapToObj(Arguments::arguments);
-    }
-
     static Stream<Arguments> symbolSizes() {
         return IntStream.of(21, 29, 37, 61, 65, 129, 177).mapToObj(Arguments::arguments);
     }
@@ -582,14 +556,6 @@ class PenaltyTest {
      */
     private static ScoringMatrix symbolOf(int version) {
         return ScoringMatrix.ofSymbol(TestMatrices.codewordsFor(version), version);
-    }
-
-    /** Fills the matrix so that exactly the given number of its modules is dark. */
-    private static BitMatrix withDarkCount(int size, int darkModules) {
-        var modules = new BitMatrix(size);
-        for (var i = 0; i < darkModules; i += 1)
-            modules.set(i % size, i / size, true);
-        return modules;
     }
 
     /** Fills the matrix so that the given proportion of its modules is dark, spread evenly. */

@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The data set is a frozen baseline: an export is expected to be a no-op, and any difference is a
  * change in the library's behaviour rather than a fixture that needs refreshing. This test is what
  * keeps the exporter honest — without it the exporter could drift from the data it supposedly
- * produced and nothing would notice, since both live in this repository now.
+ * produced and nothing would notice, since both live in this repository.
  * </p>
  * <p>
  * The comparison is the whole of {@code verified/}, with nothing subtracted: the exporter's inputs
@@ -97,9 +97,7 @@ class VerifiedDataExportTest {
         for (var name : actual) {
             if (!expected.contains(name))
                 differences.add(name + ": produced by the export but not committed");
-        }
-        for (var name : actual) {
-            if (expected.contains(name))
+            else
                 difference(name, VerifiedDataExport.VERIFIED_DIR.resolve(name), exported.resolve(name))
                         .ifPresent(differences::add);
         }
@@ -160,7 +158,7 @@ class VerifiedDataExportTest {
         }
     }
 
-    /** Splits file content into lines, without swallowing a missing trailing newline. */
+    /** Splits file content into lines. */
     private static List<String> lines(byte[] content) {
         return new String(content, StandardCharsets.UTF_8).lines().toList();
     }
@@ -199,31 +197,18 @@ class VerifiedDataExportTest {
             return;
         }
 
-        var changed = new ArrayList<String>();
-        var stale = new ArrayList<String>();
-
         for (var name : relativeFiles(exported)) {
             var target = VerifiedDataExport.VERIFIED_DIR.resolve(name);
-            if (Files.exists(target) && Arrays.equals(readBytes(target), readBytes(exported.resolve(name))))
-                continue;
             try {
                 Files.createDirectories(target.getParent());
                 Files.copy(exported.resolve(name), target, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException e) {
                 throw new UncheckedIOException("cannot write " + target, e);
             }
-            changed.add(name);
         }
 
-        var produced = relativeFiles(exported);
-        for (var name : committedOutputs()) {
-            if (!produced.contains(name))
-                stale.add(name);
-        }
-
-        System.out.println("verified data regenerated: " + changed.size() + " file(s) changed");
-        changed.forEach(name -> System.out.println("  changed: " + name));
-        stale.forEach(name -> System.out.println("  stale (committed but no longer produced): " + name));
+        System.out.println("verified data regenerated: " + differences.size() + " difference(s)");
+        differences.forEach(System.out::println);
     }
 
     // endregion

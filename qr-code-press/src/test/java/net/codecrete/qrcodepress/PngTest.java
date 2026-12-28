@@ -7,27 +7,25 @@
 
 package net.codecrete.qrcodepress;
 
+import net.codecrete.qrcodepress.testsupport.QrImageDecoder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import net.codecrete.qrcodepress.testsupport.QrImageDecoder;
-
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.zip.CRC32;
-import java.util.zip.DataFormatException;
-import java.util.zip.Inflater;
+import java.util.zip.InflaterInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -283,8 +281,7 @@ class PngTest {
     }
 
     private static int readInt(byte[] data, int offset) {
-        return ((data[offset] & 0xff) << 24) | ((data[offset + 1] & 0xff) << 16)
-                | ((data[offset + 2] & 0xff) << 8) | (data[offset + 3] & 0xff);
+        return ByteBuffer.wrap(data).getInt(offset);
     }
 
     /**
@@ -331,21 +328,11 @@ class PngTest {
         }
 
         /** Returns the decompressed pixel data: the scanlines with their filter bytes. */
-        @SuppressWarnings("resource")  // Inflater is not an AutoCloseable in JDK 17
         byte[] pixelData() {
-            var inflater = new Inflater();
-            try {
-                inflater.setInput(chunk("IDAT"));
-                var output = new ByteArrayOutputStream();
-                var buffer = new byte[8192];
-                while (!inflater.finished()) {
-                    output.write(buffer, 0, inflater.inflate(buffer));
-                }
-                return output.toByteArray();
-            } catch (DataFormatException e) {
-                throw new IllegalArgumentException("IDAT is not a valid zlib stream", e);
-            } finally {
-                inflater.end();
+            try (var stream = new InflaterInputStream(new ByteArrayInputStream(chunk("IDAT")))) {
+                return stream.readAllBytes();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
         }
     }

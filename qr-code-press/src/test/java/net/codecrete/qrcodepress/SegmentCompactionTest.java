@@ -15,19 +15,19 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Random;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static net.codecrete.qrcodepress.SegmentTestSupport.dataOf;
+import static net.codecrete.qrcodepress.SegmentTestSupport.payloadOf;
 import static net.codecrete.qrcodepress.SegmentTestSupport.shiftJis;
-import static net.codecrete.qrcodepress.SegmentTestSupport.utf8;
+import static net.codecrete.qrcodepress.SegmentTestSupport.sliceOfShiftJis;
+import static net.codecrete.qrcodepress.SegmentTestSupport.sliceOfUtf8;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SegmentCompactionTest {
@@ -51,7 +51,7 @@ class SegmentCompactionTest {
         for (var row : VerifiedData.readTsv("compaction.tsv")) {
             var key = new Key(Integer.parseInt(row[0]), Integer.parseInt(row[1]));
             cases.computeIfAbsent(key, k -> new Case(VerifiedData.bytes(row[2]), new ArrayList<>()))
-                    .expected().add(row[4].toUpperCase(Locale.ROOT) + ":" + row[6]);
+                    .expected().add(row[4] + ":" + row[6]);
         }
 
         return cases.entrySet().stream().map(entry -> Arguments.of(
@@ -107,11 +107,6 @@ class SegmentCompactionTest {
 
     // region Blocks
 
-    /**
-     * The only coverage of the empty payload.
-     *
-     * @param version the version to compact for
-     */
     @ParameterizedTest
     @ValueSource(ints = { 1, 10, 27, 40 })
     @DisplayName("produces no segments for empty data")
@@ -147,9 +142,7 @@ class SegmentCompactionTest {
 
         var segments = SegmentCompaction.of(ByteSlice.of(data), Eci.NONE, true).segmentsFor(version);
 
-        var joined = new ByteArrayOutputStream();
-        segments.forEach(segment -> joined.writeBytes(dataOf(segment)));
-        assertThat(joined.toByteArray()).isEqualTo(data);
+        assertThat(payloadOf(segments)).isEqualTo(data);
     }
 
     // endregion
@@ -209,9 +202,9 @@ class SegmentCompactionTest {
         // No two of these three runs are worth joining on their own — each pair costs more merged
         // than apart. All three together are cheaper than any of the alternatives, which only a
         // search over whole segmentations finds.
-        var data = shiftJis("~1亜");
+        var data = sliceOfShiftJis("~1亜");
 
-        var segments = SegmentCompaction.of(ByteSlice.of(data), Eci.NONE, true).segmentsFor(version);
+        var segments = SegmentCompaction.of(data, Eci.NONE, true).segmentsFor(version);
 
         assertThat(segments.stream().map(SegmentCompactionTest::outline)).containsExactly("BINARY(4)");
     }
@@ -235,31 +228,31 @@ class SegmentCompactionTest {
     @MethodSource("randomRunCases")
     @DisplayName("produces the shortest bit stream of any possible segmentation")
     void matchesExhaustiveOptimum(int seed, int version, String text) {
-        var data = ByteSlice.of(shiftJis(text));
+        var data = sliceOfShiftJis(text);
 
         var segments = SegmentCompaction.of(data, Eci.NONE, true).segmentsFor(version);
 
         assertThat(DataSegment.totalLength(segments, version))
-                .isEqualTo(shortestSegmentation(data, 0, version, new int[data.length() + 1]));
+                .isEqualTo(shortestSegmentation(data, version));
     }
 
     @ParameterizedTest(name = "seed {0}, version {1}")
     @MethodSource("randomRunCases")
     @DisplayName("the minimum length does not exceed the shortest bit stream of any segmentation")
     void minimumLengthIsALowerBound(int seed, int version, String text) {
-        var data = ByteSlice.of(shiftJis(text));
+        var data = sliceOfShiftJis(text);
 
         var compaction = SegmentCompaction.of(data, Eci.NONE, true);
 
         assertThat(compaction.minimumLength())
-                .isLessThanOrEqualTo(shortestSegmentation(data, 0, version, new int[data.length() + 1]));
+                .isLessThanOrEqualTo(shortestSegmentation(data, version));
     }
 
     @ParameterizedTest(name = "{0} characters")
     @ValueSource(ints = { 0, 1, 2, 3, 40, 400, 4000 })
     @DisplayName("the minimum length, ECI segment included, does not exceed the segments of any band")
     void minimumLengthBoundsEveryBand(int length) {
-        var compaction = SegmentCompaction.of(ByteSlice.of(utf8(RandomText.mixed(length, 4711))), Eci.UTF_8, false);
+        var compaction = SegmentCompaction.of(sliceOfUtf8(RandomText.mixed(length, 4711)), Eci.UTF_8, false);
 
         for (var version : new int[] { 1, 10, 27 }) {
             assertThat(compaction.minimumLength()).as("version %d", version)
@@ -299,6 +292,11 @@ class SegmentCompactionTest {
         return text.toString();
     }
 
+    /** Returns the length of the shortest bit stream encoding the data, found by exhaustive search. */
+    private static int shortestSegmentation(ByteSlice data, int version) {
+        return shortestSegmentation(data, 0, version, new int[data.length() + 1]);
+    }
+
     /**
      * Returns the length of the shortest bit stream encoding the data from {@code start} on, found
      * by trying every segment that can start there.
@@ -322,11 +320,14 @@ class SegmentCompactionTest {
             return known[start];
 
         var shortest = Integer.MAX_VALUE;
-        for (var end = start + 1; end <= data.length(); end += 1) {
-            for (var mode : DataSegmentMode.values()) {
+        for (var mode : DataSegmentMode.values()) {
+            // Kanji mode encodes pairs of bytes. A mode that cannot encode a range cannot encode a
+            // longer one either, so the first failure ends the search for it.
+            var step = mode == DataSegmentMode.KANJI ? 2 : 1;
+            for (var end = start + step; end <= data.length(); end += step) {
                 var segment = segmentOrNull(mode, data.slice(start, end - start));
                 if (segment == null)
-                    continue;
+                    break;
 
                 shortest = Math.min(shortest,
                         segment.totalLength(version) + shortestSegmentation(data, end, version, known));
@@ -354,7 +355,7 @@ class SegmentCompactionTest {
     @Test
     @DisplayName("uses Kanji mode for Shift-JIS double-byte characters")
     void usesKanjiMode() {
-        var data = ByteSlice.of(shiftJis("昨夜のコンサートは最高でした。"));
+        var data = sliceOfShiftJis("昨夜のコンサートは最高でした。");
 
         var segments = SegmentCompaction.of(data, Eci.NONE, true).segmentsFor(10);
 
@@ -365,7 +366,7 @@ class SegmentCompactionTest {
     @Test
     @DisplayName("never uses Kanji mode when it is not to be considered")
     void skipsKanjiMode() {
-        var data = ByteSlice.of(shiftJis("昨夜のコンサートは最高でした。"));
+        var data = sliceOfShiftJis("昨夜のコンサートは最高でした。");
 
         var segments = SegmentCompaction.of(data, Eci.NONE, false).segmentsFor(10);
 
@@ -377,9 +378,9 @@ class SegmentCompactionTest {
     @ValueSource(ints = { 1, 10, 27 })
     @DisplayName("mixes Kanji mode with the other modes")
     void mixesKanjiMode(int version) {
-        var data = shiftJis("0123456789012345ABCDEFGHIJKLMNOP亜唖娃阿哀愛~~~~");
+        var data = sliceOfShiftJis("0123456789012345ABCDEFGHIJKLMNOP亜唖娃阿哀愛~~~~");
 
-        var segments = SegmentCompaction.of(ByteSlice.of(data), Eci.NONE, true).segmentsFor(version);
+        var segments = SegmentCompaction.of(data, Eci.NONE, true).segmentsFor(version);
 
         assertThat(segments.stream().map(SegmentCompactionTest::outline))
                 .containsExactly("NUMERIC(16)", "ALPHANUMERIC(16)", "KANJI(12)", "BINARY(4)");
@@ -404,7 +405,7 @@ class SegmentCompactionTest {
         assertThat(String.join(" ", segments.stream().map(SegmentCompactionTest::outline).toList()))
                 .isEqualTo(expected);
         assertThat(DataSegment.totalLength(segments, 1))
-                .isEqualTo(shortestSegmentation(data, 0, 1, new int[data.length() + 1]));
+                .isEqualTo(shortestSegmentation(data, 1));
     }
 
     @ParameterizedTest
@@ -413,7 +414,7 @@ class SegmentCompactionTest {
     void kanjiSegmentsHaveEvenLength(int version) {
         // The trailing "あ" leaves an odd byte after the digit run, which must not end up in a
         // Kanji segment.
-        var data = ByteSlice.of(shiftJis("けれども123456ですあ"));
+        var data = sliceOfShiftJis("けれども123456ですあ");
 
         var segments = SegmentCompaction.of(data, Eci.NONE, true).segmentsFor(version);
 
@@ -427,7 +428,7 @@ class SegmentCompactionTest {
 
     /** Compacts UTF-8 text without Kanji mode and outlines the resulting segments. */
     private static List<String> compactAndOutline(String text, int version) {
-        return SegmentCompaction.of(ByteSlice.of(utf8(text)), Eci.NONE, false).segmentsFor(version).stream()
+        return SegmentCompaction.of(sliceOfUtf8(text), Eci.NONE, false).segmentsFor(version).stream()
                 .map(SegmentCompactionTest::outline)
                 .toList();
     }
