@@ -25,11 +25,6 @@ public enum DataSegmentMode {
      */
     NUMERIC(1, new int[] { 10, 12, 14 }) {
         @Override
-        int encodedBitLength(int dataLength) {
-            return DataSegmentNumeric.encodedBitLength(dataLength);
-        }
-
-        @Override
         int byteCount(int bitLength) {
             return DataSegmentNumeric.byteCount(bitLength);
         }
@@ -55,11 +50,6 @@ public enum DataSegmentMode {
      */
     ALPHANUMERIC(2, new int[] { 9, 11, 13 }) {
         @Override
-        int encodedBitLength(int dataLength) {
-            return DataSegmentAlphanumeric.encodedBitLength(dataLength);
-        }
-
-        @Override
         int byteCount(int bitLength) {
             return DataSegmentAlphanumeric.byteCount(bitLength);
         }
@@ -84,11 +74,6 @@ public enum DataSegmentMode {
      */
     KANJI(8, new int[] { 8, 10, 12 }) {
         @Override
-        int encodedBitLength(int dataLength) {
-            return DataSegmentKanji.encodedBitLength(dataLength);
-        }
-
-        @Override
         int byteCount(int bitLength) {
             return DataSegmentKanji.byteCount(bitLength);
         }
@@ -111,11 +96,6 @@ public enum DataSegmentMode {
      * </p>
      */
     BINARY(4, new int[] { 8, 16, 16 }) {
-        @Override
-        int encodedBitLength(int dataLength) {
-            return DataSegmentBinary.encodedBitLength(dataLength);
-        }
-
         @Override
         int byteCount(int bitLength) {
             return DataSegmentBinary.byteCount(bitLength);
@@ -206,22 +186,11 @@ public enum DataSegmentMode {
     }
 
     /**
-     * Returns the length of the encoded payload, without the header.
+     * Returns the number of payload bytes fitting into the specified encoded length.
      * <p>
      * Each data mode overrides this with the formula of its segment type; the implementation here
      * covers the modes that carry no payload.
      * </p>
-     *
-     * @param dataLength the payload length, in bytes
-     * @return the encoded length, in bits
-     * @throws IllegalArgumentException if this is not a data mode
-     */
-    int encodedBitLength(int dataLength) {
-        throw notADataMode();
-    }
-
-    /**
-     * Returns the number of payload bytes fitting into the specified encoded length.
      *
      * @param bitLength the encoded length (without the header), in bits
      * @return the number of bytes
@@ -229,18 +198,6 @@ public enum DataSegmentMode {
      */
     int byteCount(int bitLength) {
         throw notADataMode();
-    }
-
-    /**
-     * Returns the total length of a segment of this mode, including the header.
-     *
-     * @param dataLength the payload length, in bytes
-     * @param version    the QR code version (1&ndash;40)
-     * @return the segment length, in bits
-     * @throws IllegalArgumentException if this is not a data mode
-     */
-    int segmentLength(int dataLength, int version) {
-        return headerLength(version) + encodedBitLength(dataLength);
     }
 
     /**

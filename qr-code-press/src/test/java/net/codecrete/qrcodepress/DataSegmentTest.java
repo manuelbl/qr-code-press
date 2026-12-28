@@ -177,16 +177,9 @@ class DataSegmentTest {
     })
     @DisplayName("the segment length is the header plus the encoded data")
     void segmentLength(DataSegmentMode mode, int dataLength, int version, int expected) {
-        assertThat(mode.segmentLength(dataLength, version)).isEqualTo(expected);
-    }
+        var segment = mode.newSegment(ByteSlice.of(new byte[dataLength]));
 
-    @Test
-    @DisplayName("the total length of a segment matches the length calculated from the mode")
-    void totalLength() {
-        var segment = DataSegment.of(ALPHANUMERIC, utf8("ABC012"));
-
-        for (var version : new int[] { 1, 9, 10, 26, 27, 40 })
-            assertThat(segment.totalLength(version)).isEqualTo(ALPHANUMERIC.segmentLength(6, version));
+        assertThat(segment.totalLength(version)).isEqualTo(expected);
     }
 
     @Test

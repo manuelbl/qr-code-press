@@ -198,7 +198,7 @@ class MatrixEncoderTest {
     void honoursTheForcedMask(int pattern) {
         var codewords = codewordsFor(4);
 
-        var encoded = MatrixEncoder.encode(codewords, 4, 1, pattern);
+        var encoded = MatrixEncoder.encode(codewords, 4, 1, pattern, null);
 
         assertThat(encoded.mask()).isEqualTo(pattern);
     }
@@ -209,8 +209,8 @@ class MatrixEncoderTest {
     void forcedMaskProducesTheSameSymbolWithAndWithoutDiagnostics(int pattern) {
         var codewords = codewordsFor(4);
 
-        var plain = MatrixEncoder.encode(codewords, 4, 1, pattern);
-        var scored = MatrixEncoder.encodeWithPenalties(codewords, 4, 1, pattern,
+        var plain = MatrixEncoder.encode(codewords, 4, 1, pattern, null);
+        var scored = MatrixEncoder.encode(codewords, 4, 1, pattern,
                 new PenaltyScore[PATTERN_COUNT]);
 
         assertThat(scored.mask()).isEqualTo(plain.mask());
@@ -223,8 +223,8 @@ class MatrixEncoderTest {
     void earlyStopSelectsTheSameMask(int version) {
         var codewords = codewordsFor(version);
 
-        var fast = MatrixEncoder.encode(codewords, version, 1, NO_FORCED_MASK);
-        var scored = MatrixEncoder.encodeWithPenalties(codewords, version, 1, NO_FORCED_MASK,
+        var fast = MatrixEncoder.encode(codewords, version, 1, NO_FORCED_MASK, null);
+        var scored = MatrixEncoder.encode(codewords, version, 1, NO_FORCED_MASK,
                 new PenaltyScore[PATTERN_COUNT]);
 
         assertThat(fast.mask()).isEqualTo(scored.mask());
@@ -236,7 +236,7 @@ class MatrixEncoderTest {
     void reportsThePenaltyOfEveryPattern() {
         var penalties = new PenaltyScore[PATTERN_COUNT];
 
-        var encoded = MatrixEncoder.encodeWithPenalties(codewordsFor(7), 7, 1, NO_FORCED_MASK, penalties);
+        var encoded = MatrixEncoder.encode(codewordsFor(7), 7, 1, NO_FORCED_MASK, penalties);
 
         assertThat(penalties).doesNotContainNull();
         assertThat(penalties[encoded.mask()].total())

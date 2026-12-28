@@ -134,8 +134,6 @@ final class Penalty {
 
         var raw = modules.raw();
         var size = modules.size();
-        if (size < 5)
-            return 0;
 
         var edgeMask = (1L << (size - 4)) - 1;
         var fiveWindowCount = 0;
@@ -164,8 +162,6 @@ final class Penalty {
 
         var raw = modules.raw();
         var size = modules.size();
-        if (size < 5)
-            return 0;
 
         var edgeMask = buildEdgeMask(size - 4);
         var fiveWindowCount = 0;
@@ -203,8 +199,6 @@ final class Penalty {
 
         var raw = modules.raw();
         var size = modules.size();
-        if (size < 5)
-            return 0;
 
         var edgeMask = buildEdgeMask(size - 4);
         var fiveWindowCount = 0;
@@ -275,8 +269,6 @@ final class Penalty {
 
         var raw = modules.raw();
         var size = modules.size();
-        if (size < 2)
-            return 0;
 
         var edgeMask = (1L << (size - 1)) - 1;
         var count = 0;
@@ -299,8 +291,6 @@ final class Penalty {
 
         var raw = modules.raw();
         var size = modules.size();
-        if (size < 2)
-            return 0;
 
         var edgeMask = buildEdgeMask(size - 1);
 
@@ -330,8 +320,6 @@ final class Penalty {
 
         var raw = modules.raw();
         var size = modules.size();
-        if (size < 2)
-            return 0;
 
         var edgeMask = buildEdgeMask(size - 1);
 
@@ -507,8 +495,9 @@ final class Penalty {
     // endregion
 
     /**
-     * Builds a per-word mask keeping the lowest {@code validBits} bits of a wide row and clearing
-     * the rest, so that the padding past the last column cannot produce a spurious match.
+     * Builds a per-word mask keeping the lowest {@code validBits} bits of a row of two or three
+     * words and clearing the rest, so that the padding past the last column cannot produce a
+     * spurious match.
      *
      * @param validBits the number of leading bit positions to keep
      * @return one mask per word of modules of a row

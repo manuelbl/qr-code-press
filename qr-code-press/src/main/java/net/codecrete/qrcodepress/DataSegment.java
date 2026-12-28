@@ -149,6 +149,7 @@ public abstract sealed class DataSegment
      *                the encoding is the default one and needs no announcement
      * @param charset the character set the text was encoded with
      */
+    @SuppressWarnings("java:S6218")
     record EncodedText(byte[] data, Eci eci, Charset charset) {
     }
 
@@ -181,31 +182,23 @@ public abstract sealed class DataSegment
      * @throws EciException             if the character set of the designator is unavailable
      */
     static EncodedText encodeText(String text, Eci eci, Charset charset) {
-        byte[] data = null;
-
         if (Eci.AUTOMATIC.equals(eci)) {
             // Latin-1 is what a QR code means by default, so text that fits it needs no ECI
             // segment at all — 12 bits saved, and readable by scanners that ignore ECI.
-            data = encodeAsLatin1(text);
-            if (data != null) {
-                eci = Eci.NONE;
-                charset = StandardCharsets.ISO_8859_1;
-            } else {
-                eci = Eci.UTF_8;
-                charset = StandardCharsets.UTF_8;
-            }
-        } else if (Eci.NONE.equals(eci)) {
-            if (charset == null)
+            var latin1 = encodeAsLatin1(text);
+            return latin1 != null
+                    ? new EncodedText(latin1, Eci.NONE, StandardCharsets.ISO_8859_1)
+                    : new EncodedText(text.getBytes(StandardCharsets.UTF_8), Eci.UTF_8, StandardCharsets.UTF_8);
+        }
+
+        if (charset == null) {
+            if (Eci.NONE.equals(eci))
                 throw new IllegalArgumentException(
                         "A character set is required if the ECI designator is Eci.NONE.");
-        } else if (charset == null) {
             charset = eci.getCharset();
         }
 
-        if (data == null)
-            data = text.getBytes(charset);
-
-        return new EncodedText(data, eci, charset);
+        return new EncodedText(text.getBytes(charset), eci, charset);
     }
 
     /**

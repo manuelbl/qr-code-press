@@ -65,20 +65,20 @@ final class BitStream {
             throw new IllegalArgumentException("value must be in the range 0 <= value < 2^numBits");
         }
 
-        var newLength = length + numBits;
-        if (newLength > codewords.length * 8) {
+        if (length + numBits > codewords.length * 8) {
             throw new IllegalArgumentException("appending the specified number of bits exceeds the capacity");
         }
 
-        var valueMask = 1 << (numBits - 1);
-        for (var i = length; i < newLength; i += 1) {
-            if ((value & valueMask) != 0) {
-                codewords[i >> 3] |= (byte) (1 << (7 - (i & 7)));
-            }
-            valueMask >>>= 1;
+        // Fill the current codeword up to its end, then go on with the next one.
+        var remaining = numBits;
+        while (remaining > 0) {
+            var free = 8 - (length & 7);
+            var count = Math.min(free, remaining);
+            remaining -= count;
+            var chunk = (value >>> remaining) & ((1 << count) - 1);
+            codewords[length >> 3] |= (byte) (chunk << (free - count));
+            length += count;
         }
-
-        length = newLength;
     }
 
     /**

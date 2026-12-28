@@ -167,9 +167,8 @@ final class SegmentCompaction implements SegmentSource {
 
         var modes = assignModes(blocks, version);
 
-        // Consecutive blocks assigned the same mode form a single segment, so the assigned modes
-        // are counted first and the list never has to grow.
-        var segments = new ArrayList<DataSegment>(countRuns(modes) + 1);
+        // Consecutive blocks assigned the same mode form a single segment.
+        var segments = new ArrayList<DataSegment>();
         if (eciSegment != null)
             segments.add(eciSegment);
 
@@ -261,24 +260,6 @@ final class SegmentCompaction implements SegmentSource {
     }
 
     /**
-     * Counts the runs of equal modes.
-     *
-     * @param modes the modes, at least one
-     * @return the number of runs
-     */
-    private static int countRuns(DataSegmentMode[] modes) {
-        var count = 1;
-        var previousMode = modes[0];
-        for (DataSegmentMode currentMode : modes) {
-            if (currentMode != previousMode) {
-                count += 1;
-                previousMode = currentMode;
-            }
-        }
-        return count;
-    }
-
-    /**
      * A run of consecutive bytes sharing the mode that encodes them most compactly on their own.
      *
      * @param mode      the mode encoding the bytes most compactly on their own: numeric,
@@ -342,7 +323,9 @@ final class SegmentCompaction implements SegmentSource {
      * @return the mode of the segment encoding each block
      */
     private static DataSegmentMode[] assignModes(Block[] blocks, int version) {
-        // A block of length 0 costs exactly the segment header (mode and character count indicator).
+        // Before the first block, the bit stream consists of just the segment header (mode and
+        // character count indicator). Starting from these costs, the first segment is continued like
+        // any other: switching its mode would cost a second header and never wins.
         var headerCosts = new int[MODE_COUNT];
         for (var m = 0; m < MODE_COUNT; m += 1)
             headerCosts[m] = 6 * MODES[m].headerLength(version);
@@ -350,7 +333,7 @@ final class SegmentCompaction implements SegmentSource {
         var blockCount = blocks.length;
         var earlierCosts = new int[MODE_COUNT]; // the shortest bit stream up to the block before the previous one, per mode
         var previousCosts = new int[MODE_COUNT]; // the shortest bit stream up to the previous block, per mode
-        var costs = new int[MODE_COUNT]; // the shortest bit stream up to the current block, per mode
+        var costs = headerCosts.clone(); // the shortest bit stream up to the current block, per mode
         var previousModes = new byte[blockCount * MODE_COUNT]; // the mode the step came from
 
         for (var i = 0; i < blockCount; i += 1) {
@@ -362,7 +345,6 @@ final class SegmentCompaction implements SegmentSource {
             var block = blocks[i];
             for (var m = 0; m < MODE_COUNT; m += 1) {
                 int[] fromCosts;
-                boolean first;
                 int dataCost;
                 if (m == KANJI) {
                     if (i == 0 || !blocks[i - 1].pairStart()) {
@@ -370,7 +352,6 @@ final class SegmentCompaction implements SegmentSource {
                         continue;
                     }
                     fromCosts = earlierCosts;
-                    first = i == 1;
                     dataCost = 2 * BYTE_COSTS[KANJI];
                 } else {
                     if (!canEncode(MODES[m], block.mode())) {
@@ -378,13 +359,7 @@ final class SegmentCompaction implements SegmentSource {
                         continue;
                     }
                     fromCosts = previousCosts;
-                    first = i == 0;
                     dataCost = block.length() * BYTE_COSTS[m];
-                }
-
-                if (first) {
-                    costs[m] = headerCosts[m] + dataCost;
-                    continue;
                 }
 
                 // Continue the segment of the previous step, which costs no header. It is tried

@@ -91,8 +91,7 @@ class DataSegmentModeTest {
     })
     @DisplayName("the encoded length follows the bits per character of the mode")
     void encodedBitLengths(DataSegmentMode mode, int dataLength, int expected) {
-        assertThat(mode.encodedBitLength(dataLength)).isEqualTo(expected);
-        assertThat(mode.segmentLength(dataLength, 12)).isEqualTo(mode.headerLength(12) + expected);
+        assertThat(encodedLength(mode, dataLength)).isEqualTo(expected);
     }
 
     @ParameterizedTest
@@ -105,29 +104,31 @@ class DataSegmentModeTest {
     @ParameterizedTest
     @EnumSource(value = DataSegmentMode.class, names = { "NUMERIC", "ALPHANUMERIC", "KANJI", "BINARY" })
     @DisplayName("the byte count is the inverse of the encoded length")
-    void byteCountIsInverseOfEncodedBitLength(DataSegmentMode mode) {
+    void byteCountIsInverseOfEncodedLength(DataSegmentMode mode) {
         // Kanji encodes pairs of bytes, so its byte count moves in steps of two.
         var step = mode == KANJI ? 2 : 1;
 
         for (var bitLength = 0; bitLength < 100; bitLength += 1) {
             var byteCount = mode.byteCount(bitLength);
 
-            assertThat(mode.encodedBitLength(byteCount))
+            assertThat(encodedLength(mode, byteCount))
                     .as("%d bits hold %d bytes", bitLength, byteCount)
                     .isLessThanOrEqualTo(bitLength);
-            assertThat(mode.encodedBitLength(byteCount + step))
+            assertThat(encodedLength(mode, byteCount + step))
                     .as("%d bits do not hold %d bytes", bitLength, byteCount + step)
                     .isGreaterThan(bitLength);
         }
+    }
+
+    private static int encodedLength(DataSegmentMode mode, int dataLength) {
+        return mode.newSegment(ByteSlice.of(new byte[dataLength])).encodedLength();
     }
 
     @ParameterizedTest
     @EnumSource(value = DataSegmentMode.class, names = { "ECI", "STRUCTURED_APPEND" })
     @DisplayName("the modes without data have no data operations")
     void dataOperationsRejectNonDataModes(DataSegmentMode mode) {
-        assertThatIllegalArgumentException().isThrownBy(() -> mode.encodedBitLength(4));
         assertThatIllegalArgumentException().isThrownBy(() -> mode.byteCount(32));
-        assertThatIllegalArgumentException().isThrownBy(() -> mode.segmentLength(4, 12));
         assertThatIllegalArgumentException().isThrownBy(() -> mode.newSegment(ByteSlice.EMPTY));
         assertThatIllegalArgumentException().isThrownBy(() -> mode.checkEncodable(ByteSlice.EMPTY));
     }

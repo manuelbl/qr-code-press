@@ -29,7 +29,7 @@ final class DataSegmentEci extends DataSegment {
         Objects.requireNonNull(designator, "designator");
         var value = designator.getValue();
         if (value < 0)
-            throw new IllegalArgumentException("Eci." + (value == Eci.NONE_VALUE ? "NONE" : "AUTOMATIC")
+            throw new IllegalArgumentException(designator
                     + " is an instruction to the encoder, not an ECI designator, and cannot be encoded");
         return value;
     }

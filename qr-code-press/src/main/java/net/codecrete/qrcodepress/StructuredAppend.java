@@ -68,8 +68,15 @@ final class StructuredAppend {
         // single-byte, where any cut is a boundary.
         var isUtf8 = StandardCharsets.UTF_8.equals(encoded.charset());
 
+        // The Structured Append header and the ECI header every QR code of the sequence carries. The
+        // length of neither depends on the version. The capacities below are what they leave free.
+        var eciSegment = Eci.NONE.equals(encoded.eci()) ? null : new DataSegmentEci(encoded.eci());
+        var headerLength = new DataSegmentStructuredAppend(1, 1, 0).totalLength(maxVersion);
+        if (eciSegment != null)
+            headerLength += eciSegment.totalLength(maxVersion);
+
         // Step 1: the least number of QR codes, which the largest version yields.
-        var maxCapacity = capacity(maxVersion, ecc, encoded.eci());
+        var maxCapacity = QrCodeParameters.dataBitCapacity(maxVersion, ecc) - headerLength;
         var numCodes = split(compaction.segmentsFor(maxVersion), maxVersion, maxCapacity, isUtf8).size();
         if (numCodes > DataSegmentStructuredAppend.MAX_SEQUENCE_LENGTH
                 || !fitsInCodes(compaction, maxVersion, maxCapacity, isUtf8, numCodes))
@@ -80,7 +87,7 @@ final class StructuredAppend {
         // splitting.
         var version = maxVersion;
         for (var v = minVersion; v < maxVersion; v += 1) {
-            var capacity = capacity(v, ecc, encoded.eci());
+            var capacity = QrCodeParameters.dataBitCapacity(v, ecc) - headerLength;
             if ((long) numCodes * capacity < compaction.minimumLength())
                 continue;
             if (fitsInCodes(compaction, v, capacity, isUtf8, numCodes)) {
@@ -92,7 +99,7 @@ final class StructuredAppend {
         // Step 3: the smallest per-code capacity that still fits that number of QR codes. Filling
         // every QR code only that far is what spreads the data evenly.
         var low = 1;
-        var high = capacity(version, ecc, encoded.eci());
+        var high = QrCodeParameters.dataBitCapacity(version, ecc) - headerLength;
         while (low < high) {
             var mid = low + (high - low) / 2;
             if (fitsInCodes(compaction, version, mid, isUtf8, numCodes)) {
@@ -103,29 +110,8 @@ final class StructuredAppend {
         }
 
         var codes = split(compaction.segmentsFor(version), version, low, isUtf8);
-        addHeaders(codes, encoded);
+        addHeaders(codes, eciSegment, parity(encoded.data()));
         return new Sequence(codes, version);
-    }
-
-    /**
-     * Returns the capacity of a single QR code of a sequence, for payload data.
-     * <p>
-     * This is the data capacity of the version and error correction level, less the Structured
-     * Append header and the ECI header every QR code of the sequence carries.
-     * </p>
-     *
-     * @param version the QR code version (1&ndash;40)
-     * @param ecc     the error correction level (0&ndash;3)
-     * @param eci     the ECI designator every QR code announces, or {@link Eci#NONE} for none
-     * @return the capacity, in bits
-     */
-    private static int capacity(int version, int ecc, Eci eci) {
-        // Neither header depends on the version, so the version passed here does not matter.
-        var headerLength = new DataSegmentStructuredAppend(1, 1, 0).totalLength(version);
-        if (!Eci.NONE.equals(eci))
-            headerLength += new DataSegmentEci(eci).totalLength(version);
-
-        return QrCodeParameters.dataBitCapacity(version, ecc) - headerLength;
     }
 
     /**
@@ -231,14 +217,11 @@ final class StructuredAppend {
      * Prefixes each QR code of the specified sequence with its Structured Append segment and, if
      * one is needed, the ECI segment.
      *
-     * @param codes   the segments of each QR code, in sequence order
-     * @param encoded the entire encoded text of the sequence, whose parity every QR code carries
+     * @param codes      the segments of each QR code, in sequence order
+     * @param eciSegment the ECI segment, or {@code null} for none
+     * @param parity     the parity of the entire encoded text of the sequence (0&ndash;255)
      */
-    private static void addHeaders(List<List<DataSegment>> codes, DataSegment.EncodedText encoded) {
-        var parity = parity(encoded.data());
-        var eci = encoded.eci();
-        var eciSegment = !Eci.NONE.equals(eci) ? new DataSegmentEci(eci) : null;
-
+    private static void addHeaders(List<List<DataSegment>> codes, DataSegment eciSegment, int parity) {
         for (var i = 0; i < codes.size(); i += 1) {
             var segments = codes.get(i);
             segments.add(0, new DataSegmentStructuredAppend(i + 1, codes.size(), parity));

@@ -8,6 +8,7 @@
 package net.codecrete.qrcodepress;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
@@ -52,6 +53,10 @@ final class OutlineBuilder {
     private static final int SOUTH = 1;
     private static final int WEST = 2;
 
+    /** Reading order: top to bottom, then left to right. */
+    private static final Comparator<QrPoint> READING_ORDER =
+            Comparator.comparingInt(QrPoint::y).thenComparingInt(QrPoint::x);
+
     private OutlineBuilder() {
         // non-instantiable
     }
@@ -77,8 +82,7 @@ final class OutlineBuilder {
             }
         }
 
-        polygons.sort(Comparator.comparing(polygon -> polygon.vertices().get(0),
-                Comparator.comparingInt(QrPoint::y).thenComparingInt(QrPoint::x)));
+        polygons.sort(Comparator.comparing(polygon -> polygon.vertices().get(0), READING_ORDER));
         return polygons;
     }
 
@@ -110,7 +114,11 @@ final class OutlineBuilder {
             // it twice, in different directions.
         } while (vx != x || vy != y || direction != EAST);
 
-        return new QrPolygon(rotateToTopLeft(vertices));
+        // Rotate the loop to start at its topmost, then leftmost vertex. That one is a corner of every
+        // rectilinear loop, so it is in the list: the interior points of a horizontal run share their
+        // y with an endpoint further left, those of a vertical run lie below an endpoint.
+        Collections.rotate(vertices, -vertices.indexOf(Collections.min(vertices, READING_ORDER)));
+        return new QrPolygon(vertices);
     }
 
     /**
@@ -148,32 +156,5 @@ final class OutlineBuilder {
     private static boolean isDark(BitMatrix modules, int x, int y) {
         var size = modules.size();
         return 0 <= x && x < size && 0 <= y && y < size && modules.get(x, y);
-    }
-
-    /**
-     * Rotates the vertices so the loop starts at its topmost, then leftmost vertex.
-     * <p>
-     * That vertex is a corner of every rectilinear loop, so it is in the list: the interior points
-     * of a horizontal run share their y with an endpoint further left, those of a vertical run lie
-     * below an endpoint.
-     * </p>
-     */
-    private static List<QrPoint> rotateToTopLeft(List<QrPoint> vertices) {
-        var start = 0;
-        for (var i = 1; i < vertices.size(); i += 1) {
-            var vertex = vertices.get(i);
-            var best = vertices.get(start);
-            if (vertex.y() < best.y() || (vertex.y() == best.y() && vertex.x() < best.x())) {
-                start = i;
-            }
-        }
-
-        if (start == 0) {
-            return vertices;
-        }
-        var rotated = new ArrayList<QrPoint>(vertices.size());
-        rotated.addAll(vertices.subList(start, vertices.size()));
-        rotated.addAll(vertices.subList(0, start));
-        return rotated;
     }
 }

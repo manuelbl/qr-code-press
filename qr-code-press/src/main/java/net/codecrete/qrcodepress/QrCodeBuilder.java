@@ -344,9 +344,7 @@ public final class QrCodeBuilder {
         var codewords = Codewords.addErrorCorrection(
                 Codewords.buildData(plan.segments(), plan.version(), plan.ecc()), plan.version(), plan.ecc());
 
-        var encoded = penalties == null
-                ? MatrixEncoder.encode(codewords, plan.version(), plan.ecc(), forcedMask)
-                : MatrixEncoder.encodeWithPenalties(codewords, plan.version(), plan.ecc(), forcedMask, penalties);
+        var encoded = MatrixEncoder.encode(codewords, plan.version(), plan.ecc(), forcedMask, penalties);
 
         return new QrCode(encoded.modules(), Ecc.of(plan.ecc()), encoded.mask());
     }

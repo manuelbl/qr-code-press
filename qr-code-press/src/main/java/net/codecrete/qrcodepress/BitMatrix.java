@@ -40,8 +40,8 @@ import java.util.Objects;
  * The <em>stride</em> from one row to the next in {@link #raw()}, which {@link #wordsPerRow()}
  * reports, is that word count rounded up to a power of two, so that a row index is a shift rather
  * than a multiplication. It differs from the word count only for a three-word row, which is
- * allocated a fourth, always-zero padding word: {@link #invert()} clears it,
- * {@link #fillRect(int, int, int, int)} cannot reach it, and {@link #transpose()} never writes it.
+ * allocated a fourth, always-zero padding word: {@link #invert()},
+ * {@link #fillRect(int, int, int, int)} and {@link #transpose()} never write it.
  * Operations over the whole matrix therefore ignore the distinction and run flat over
  * {@link #raw()}, which costs them that word for the largest versions and is what lets them
  * vectorize.
@@ -75,9 +75,6 @@ final class BitMatrix {
     /** Base-2 logarithm of the stride from one row to the next: 0, 1 or 2. */
     private final int rowShift;
 
-    /** Number of words of each row that hold modules: 1, 2 or 3. */
-    private final int usedWordsPerRow;
-
     /**
      * Creates a new instance with the specified size.
      * <p>
@@ -92,19 +89,15 @@ final class BitMatrix {
             throw new IllegalArgumentException("size must be between 0 and " + MAX_SIZE);
         }
         // one word of modules per 64 columns, in a stride rounded up to a power of two
-        var used = size <= 64 ? 1 : (size <= 128 ? 2 : 3);
-        var shift = size <= 64 ? 0 : (size <= 128 ? 1 : 2);
-        this.bits = new long[size << shift];
+        this.rowShift = size <= 64 ? 0 : (size <= 128 ? 1 : 2);
+        this.bits = new long[size << rowShift];
         this.size = size;
-        this.rowShift = shift;
-        this.usedWordsPerRow = used;
     }
 
-    private BitMatrix(long[] bits, int size, int rowShift, int usedWordsPerRow) {
+    private BitMatrix(long[] bits, int size, int rowShift) {
         this.bits = bits;
         this.size = size;
         this.rowShift = rowShift;
-        this.usedWordsPerRow = usedWordsPerRow;
     }
 
     /**
@@ -141,7 +134,7 @@ final class BitMatrix {
      * @return the number of words per row holding modules
      */
     int usedWordsPerRow() {
-        return usedWordsPerRow;
+        return rowShift + 1; // 1, 2 or 3 words for a stride of 1, 2 or 4
     }
 
     /**
@@ -256,7 +249,6 @@ final class BitMatrix {
         var lastBit = size - 1;
         var lastWord = lastBit >> 6;
         var lastMask = -1L >>> (63 - (lastBit & 0x3f));
-        var wordsPerRow = 1 << rowShift;
 
         for (var y = 0; y < size; y += 1) {
             var rowBase = y << rowShift;
@@ -264,9 +256,6 @@ final class BitMatrix {
                 bits[rowBase + w] = ~bits[rowBase + w];
             }
             bits[rowBase + lastWord] = ~bits[rowBase + lastWord] & lastMask;
-            for (var w = lastWord + 1; w < wordsPerRow; w += 1) {
-                bits[rowBase + w] = 0;
-            }
         }
     }
 
@@ -274,8 +263,8 @@ final class BitMatrix {
      * Transposes this matrix in place (reflects bits across the main diagonal).
      * <p>
      * The matrix is processed as a grid of 64 &times; 64 bit blocks. Each block is transposed with
-     * a sequence of delta swaps, and blocks off the diagonal are exchanged pairwise. A compact
-     * matrix is a single block.
+     * a sequence of delta swaps, and blocks off the diagonal are exchanged pairwise. A matrix
+     * of up to 64 columns is a single block.
      * </p>
      */
     void transpose() {
@@ -283,9 +272,8 @@ final class BitMatrix {
             return;
         }
 
-        var numBlocks = (size + 63) >> 6;
+        var numBlocks = usedWordsPerRow();
         var blockA = new long[64];
-        var blockB = new long[64];
 
         for (var br = 0; br < numBlocks; br += 1) {
             gatherBlock(blockA, br, br);
@@ -293,6 +281,7 @@ final class BitMatrix {
             scatterBlock(blockA, br, br);
 
             for (var bc = br + 1; bc < numBlocks; bc += 1) {
+                var blockB = new long[64];
                 gatherBlock(blockA, br, bc);
                 gatherBlock(blockB, bc, br);
                 transpose64x64(blockA);
@@ -379,7 +368,7 @@ final class BitMatrix {
      * @return a new matrix with the same contents
      */
     BitMatrix copy() {
-        return new BitMatrix(bits.clone(), size, rowShift, usedWordsPerRow);
+        return new BitMatrix(bits.clone(), size, rowShift);
     }
 
     /**

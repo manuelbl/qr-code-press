@@ -79,15 +79,6 @@ final class EncodingOptions {
     }
 
     /**
-     * Returns the error correction level.
-     *
-     * @return the error correction level
-     */
-    Ecc errorCorrection() {
-        return errorCorrection;
-    }
-
-    /**
      * Returns the error correction level as the index the encoding pipeline uses (0&ndash;3).
      *
      * @return the error correction level index

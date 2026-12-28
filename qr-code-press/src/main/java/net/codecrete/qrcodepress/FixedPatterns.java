@@ -105,8 +105,8 @@ final class FixedPatterns {
      * {@code drawn AND NOT reserved == 0} holds by construction.
      * </p>
      * <p>
-     * The draw order is load-bearing: the alignment patterns are drawn after the timing patterns so
-     * that they overwrite the timing line where the two overlap.
+     * The draw order does not matter. The only patterns that overlap are the timing and alignment
+     * patterns, and they agree on the modules they share.
      * </p>
      *
      * @param version the QR code version (1&ndash;40)
@@ -141,7 +141,7 @@ final class FixedPatterns {
         reserved.fillRect(8, 6, size - 16, 1);
         reserved.fillRect(6, 8, 1, size - 16);
 
-        // alignment patterns, drawn last so they overwrite the timing line on overlap
+        // alignment patterns
         drawAndReserveAlignmentPatterns(drawn, reserved, version);
 
         return new Patterns(drawn, reserved);
@@ -152,28 +152,13 @@ final class FixedPatterns {
     // region Finder patterns
 
     private static void drawFinderPattern(BitMatrix modules, int x, int y) {
-        for (var i = 0; i < 7; i += 1) {
-            modules.set(x + i, y, true);
-            modules.set(x + i, y + 6, true);
-        }
-
-        for (var i = 1; i < 6; i += 1) {
-            modules.set(x, y + i, true);
-            modules.set(x + 1, y + i, false);
-            modules.set(x + 5, y + i, false);
-            modules.set(x + 6, y + i, true);
-        }
-
-        for (var i = 2; i < 5; i += 1) {
-            modules.set(x + i, y + 1, false);
-            modules.set(x + i, y + 5, false);
-        }
-
-        for (var i = 2; i < 5; i += 1) {
-            modules.set(x + i, y + 2, true);
-            modules.set(x + i, y + 3, true);
-            modules.set(x + i, y + 4, true);
-        }
+        // the 7x7 ring
+        modules.fillRect(x, y, 7, 1);
+        modules.fillRect(x, y + 6, 7, 1);
+        modules.fillRect(x, y + 1, 1, 5);
+        modules.fillRect(x + 6, y + 1, 1, 5);
+        // the 3x3 center
+        modules.fillRect(x + 2, y + 2, 3, 3);
     }
 
     // endregion
@@ -200,16 +185,12 @@ final class FixedPatterns {
     }
 
     private static void drawAlignmentPattern(BitMatrix modules, int x, int y) {
-        for (var i = -2; i <= 2; i += 1) {
-            modules.set(x + i, y - 2, true);
-            modules.set(x + i, y + 2, true);
-        }
-
-        for (var i = -1; i <= 1; i += 1) {
-            modules.set(x - 2, y + i, true);
-            modules.set(x + 2, y + i, true);
-        }
-
+        // the 5x5 ring
+        modules.fillRect(x - 2, y - 2, 5, 1);
+        modules.fillRect(x - 2, y + 2, 5, 1);
+        modules.fillRect(x - 2, y - 1, 1, 3);
+        modules.fillRect(x + 2, y - 1, 1, 3);
+        // the center
         modules.set(x, y, true);
     }
 
@@ -219,10 +200,9 @@ final class FixedPatterns {
 
     private static void drawTimingPattern(BitMatrix modules) {
         var size = modules.size();
-        for (var x = 8; x < size - 8; x += 1) {
-            var isDark = ((x + 1) & 1) != 0;
-            modules.set(x, 6, isDark);
-            modules.set(6, x, isDark);
+        for (var i = 8; i < size - 8; i += 2) {
+            modules.set(i, 6, true);
+            modules.set(6, i, true);
         }
     }
 

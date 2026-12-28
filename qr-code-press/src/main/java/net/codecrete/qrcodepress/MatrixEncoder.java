@@ -46,37 +46,19 @@ final class MatrixEncoder {
      * @param ecc        the error correction level (0&ndash;3)
      * @param forcedMask the mask pattern to apply (0&ndash;7), or {@link #NO_FORCED_MASK} to select
      *                   the one that scores lowest
+     * @param penalties  the array of {@value #PATTERN_COUNT} scores to fill in, indexed by pattern,
+     *                   or {@code null} to skip collecting them, which is faster: only then can the
+     *                   scoring of a pattern stop once it is clear that it cannot win
      * @return the finished symbol
      */
-    static Encoded encode(byte[] codewords, int version, int ecc, int forcedMask) {
-        return encode(codewords, version, ecc, forcedMask, null);
-    }
-
-    /**
-     * Encodes the specified codewords into a QR code symbol, reporting the penalty score of every
-     * mask pattern.
-     * <p>
-     * This is slower than {@link #encode(byte[], int, int, int)}: collecting the scores means every
-     * pattern has to be scored in full, even once it is clear that it cannot win.
-     * </p>
-     *
-     * @param codewords  the interleaved data and error correction codewords
-     * @param version    the QR code version (1&ndash;40)
-     * @param ecc        the error correction level (0&ndash;3)
-     * @param forcedMask the mask pattern to apply (0&ndash;7), or {@link #NO_FORCED_MASK} to select
-     *                   the one that scores lowest
-     * @param penalties  the array of {@value #PATTERN_COUNT} scores to fill in, indexed by pattern
-     * @return the finished symbol
-     */
-    static Encoded encodeWithPenalties(byte[] codewords, int version, int ecc, int forcedMask,
-            PenaltyScore[] penalties) {
-        return encode(codewords, version, ecc, forcedMask, penalties);
-    }
-
-    private static Encoded encode(byte[] codewords, int version, int ecc, int forcedMask,
-            PenaltyScore[] penalties) {
+    static Encoded encode(byte[] codewords, int version, int ecc, int forcedMask, PenaltyScore[] penalties) {
         var symbol = ScoringMatrix.ofSymbol(codewords, version);
-        return applyBestPattern(symbol, version, ecc, forcedMask, penalties);
+        var bestPattern = selectPattern(symbol, version, ecc, forcedMask, penalties);
+
+        drawFormatInformation(symbol, ecc, bestPattern);
+        // Finishing the scoring matrix leaves the mask and the format information in its row view,
+        // which is the finished module matrix.
+        return new Encoded(symbol.finish(maskPair(bestPattern, version)), bestPattern);
     }
 
     // endregion
@@ -267,16 +249,6 @@ final class MatrixEncoder {
      */
     private static final int[] PATTERN_EVALUATION_ORDER = { 2, 3, 7, 4, 6, 5, 0, 1 };
 
-    private static Encoded applyBestPattern(ScoringMatrix symbol, int version, int ecc, int forcedMask,
-            PenaltyScore[] penalties) {
-        var bestPattern = selectPattern(symbol, version, ecc, forcedMask, penalties);
-
-        drawFormatInformation(symbol, ecc, bestPattern);
-        // Finishing the scoring matrix leaves the mask and the format information in its row view,
-        // which is the finished module matrix.
-        return new Encoded(symbol.finish(maskPair(bestPattern, version)), bestPattern);
-    }
-
     private static int selectPattern(ScoringMatrix scoringMatrix, int version, int ecc, int forcedMask,
             PenaltyScore[] penalties) {
         // Scoring the patterns would only be thrown away if the caller pinned one and does not
@@ -308,7 +280,7 @@ final class MatrixEncoder {
             }
         }
 
-        return forcedMask != NO_FORCED_MASK ? forcedMask : bestPattern;
+        return forcedMask == NO_FORCED_MASK ? bestPattern : forcedMask;
     }
 
     // endregion

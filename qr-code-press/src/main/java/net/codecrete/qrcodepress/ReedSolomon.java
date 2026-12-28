@@ -150,7 +150,7 @@ final class ReedSolomon {
         polynomial[0] = 1;
 
         for (var i = 0; i < capacity; i += 1) {
-            var alpha = power(2, i);
+            var alpha = EXP[i];
 
             for (var j = capacity; j > 0; j -= 1)
                 polynomial[j] = polynomial[j - 1] ^ multiply(polynomial[j], alpha);
@@ -180,22 +180,6 @@ final class ReedSolomon {
             return 0;
 
         return EXP[(LOG[a] + LOG[b]) % 255];
-    }
-
-    /**
-     * Raises an element of GF(256) to the specified power.
-     *
-     * @param base     the base (0&ndash;255)
-     * @param exponent the exponent
-     * @return the power (0&ndash;255)
-     */
-    private static int power(int base, int exponent) {
-        if (exponent == 0)
-            return 1;
-        if (base == 0)
-            return 0;
-
-        return EXP[LOG[base] * exponent % 255];
     }
 
     /**
