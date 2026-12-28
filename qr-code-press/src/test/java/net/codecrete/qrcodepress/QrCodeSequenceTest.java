@@ -13,6 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -273,6 +274,27 @@ class QrCodeSequenceTest {
                 .isThrownBy(builder::build);
     }
 
+    // At version 1 and level H, a QR code of a sequence has room for 3 bytes of UTF-8 text, while a
+    // standalone QR code has room for 6.
+
+    @Test
+    @DisplayName("rejects a text with a character too long for a QR code of the sequence")
+    void rejectsCharacterTooLongForACode() {
+        var builder = QrCodeSequence.builder().text("😀😀").errorCorrection(Ecc.HIGH).version(1);
+
+        assertThatExceptionOfType(DataTooLongException.class).isThrownBy(builder::build);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "😀", "ééé" })
+    @DisplayName("builds a standalone QR code even where a sequence would need three codes or be impossible")
+    void prefersASingleCodeOverTheSequence(String text) {
+        var qrCodes = QrCodeSequence.builder().text(text).eci(Eci.UTF_8)
+                .errorCorrection(Ecc.HIGH).version(1).build();
+
+        assertThat(qrCodes).hasSize(1);
+    }
+
     @Test
     @DisplayName("rejects a missing payload")
     void rejectsIncompleteBuilder() {
@@ -290,7 +312,6 @@ class QrCodeSequenceTest {
                 .extracting(QrCode::getErrorCorrectionLevel).isEqualTo(Ecc.MEDIUM);
     }
 
-    @SuppressWarnings("WriteOnlyObject")
     @Test
     @DisplayName("rejects null arguments")
     void rejectsNullArguments() {

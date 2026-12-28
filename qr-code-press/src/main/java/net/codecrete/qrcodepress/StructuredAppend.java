@@ -55,7 +55,8 @@ final class StructuredAppend {
      * @return the sequence
      * @throws DataTooLongException if the data does not fit into
      *                              {@value DataSegmentStructuredAppend#MAX_SEQUENCE_LENGTH} QR
-     *                              codes of the largest acceptable version
+     *                              codes of the largest acceptable version, or if a single
+     *                              character does not fit into one of them
      */
     static Sequence build(DataSegment.EncodedText encoded, int minVersion, int maxVersion, int ecc) {
         // The compaction is the expensive part of a split. It runs at most once per indicator band,
@@ -77,10 +78,11 @@ final class StructuredAppend {
 
         // Step 1: the least number of QR codes, which the largest version yields.
         var maxCapacity = QrCodeParameters.dataBitCapacity(maxVersion, ecc) - headerLength;
-        var numCodes = split(compaction.segmentsFor(maxVersion), maxVersion, maxCapacity, isUtf8).size();
-        if (numCodes > DataSegmentStructuredAppend.MAX_SEQUENCE_LENGTH
-                || !fitsInCodes(compaction, maxVersion, maxCapacity, isUtf8, numCodes))
+        var fewestCodes = split(compaction.segmentsFor(maxVersion), maxVersion, maxCapacity, isUtf8);
+        if (fewestCodes == null || fewestCodes.size() > DataSegmentStructuredAppend.MAX_SEQUENCE_LENGTH)
             throw new DataTooLongException(tooLongMessage(maxVersion, ecc));
+
+        var numCodes = fewestCodes.size();
 
         // Step 2: the smallest shared version that still fits that number of QR codes. A version
         // whose combined capacity is below the lower bound is skipped without compacting or
@@ -117,10 +119,6 @@ final class StructuredAppend {
     /**
      * Indicates whether the compacted data fits into the specified number of QR codes, filling
      * each of them at most to the specified capacity.
-     * <p>
-     * Counting the QR codes of the split is not sufficient on its own: where the capacity is too
-     * small for a single character, the split has to overfill a QR code to make progress at all.
-     * </p>
      *
      * @param compaction the compacted data to distribute
      * @param version    the QR code version (1&ndash;40)
@@ -132,14 +130,7 @@ final class StructuredAppend {
     private static boolean fitsInCodes(SegmentCompaction compaction, int version, int capacity, boolean isUtf8,
             int maxCodes) {
         var codes = split(compaction.segmentsFor(version), version, capacity, isUtf8);
-        if (codes.size() > maxCodes)
-            return false;
-
-        for (var code : codes) {
-            if (DataSegment.totalLength(code, version) > capacity)
-                return false;
-        }
-        return true;
+        return codes != null && codes.size() <= maxCodes;
     }
 
     /**
@@ -155,8 +146,10 @@ final class StructuredAppend {
      * @param capacity the per-code capacity, in bits
      * @param isUtf8   {@code true} if the data is UTF-8 encoded text, which is split at character
      *                 boundaries only
-     * @return the segments of each QR code, in sequence order
+     * @return the segments of each QR code, in sequence order, or {@code null} if the capacity is
+     *         too small for a single character
      */
+    @SuppressWarnings("java:S1168")
     private static List<List<DataSegment>> split(List<DataSegment> segments, int version, int capacity,
             boolean isUtf8) {
         var codes = new ArrayList<List<DataSegment>>();
@@ -185,7 +178,11 @@ final class StructuredAppend {
                         numBytes -= 1;
                 }
 
-                if (numBytes <= 0 && !current.isEmpty()) {
+                if (numBytes <= 0) {
+                    // Not even an empty QR code has room for the next character.
+                    if (current.isEmpty())
+                        return null;
+
                     // Nothing more fits into a QR code that already holds data: close it and retry
                     // the untouched segment in a fresh one.
                     codes.add(current);
@@ -193,11 +190,6 @@ final class StructuredAppend {
                     bitLength = 0;
                     continue;
                 }
-
-                // Guarantee progress even where the capacity is too small for a single character,
-                // a degenerate case the callers reject through their per-code capacity check.
-                if (numBytes <= 0)
-                    numBytes = 1;
 
                 current.add(mode.newSegment(segment.data().slice(0, numBytes)));
                 codes.add(current);

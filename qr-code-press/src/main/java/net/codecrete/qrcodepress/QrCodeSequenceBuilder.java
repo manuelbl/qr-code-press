@@ -227,7 +227,8 @@ public final class QrCodeSequenceBuilder {
      *                                  character set was given
      * @throws EciException             if the character set of the ECI designator is unavailable
      * @throws DataTooLongException     if the text does not fit into 16 QR codes of the version
-     *                                  range at the error correction level
+     *                                  range at the error correction level, or if a single
+     *                                  character does not fit into one of them
      */
     public List<QrCode> build() {
         if (text == null)
@@ -240,16 +241,14 @@ public final class QrCodeSequenceBuilder {
 
         var encoded = DataSegment.encodeText(text, options.eci(), options.charset());
         checkCharset(encoded.charset());
+
+        // A single QR code comes first. It carries no Structured Append header, so it can hold a
+        // text that a sequence would need several QR codes for, or could not hold at all.
+        var singleCode = buildSingleCode();
+        if (singleCode != null)
+            return List.of(singleCode);
+
         var sequence = StructuredAppend.build(encoded, options.minVersion(), options.maxVersion(), options.ecc());
-
-        // A sequence of two QR codes may well collapse into one: the Structured Append and ECI
-        // headers of both, and the padding of the last one, are what a single QR code saves.
-        if (sequence.codes().size() <= 2) {
-            var singleCode = buildSingleCode();
-            if (singleCode != null)
-                return List.of(singleCode);
-        }
-
         var qrCodes = new ArrayList<QrCode>(sequence.codes().size());
         for (var segments : sequence.codes())
             qrCodes.add(buildQrCode(segments, sequence.version()));
