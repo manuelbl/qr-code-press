@@ -151,6 +151,7 @@ instead, use `forceMask(3)` on the builder. That is an ordinary option and costs
 ## Documentation
 
 - [Javadoc](https://javadoc.io/doc/net.codecrete.qrcodepress/qr-code-press)
+- [Generating QR codes 30 times faster](https://medium.com/@manuel.bl/generating-qr-codes-30-times-faster-a98619384465) – how QR codes are constructed and how the speed up is achieved
 
 
 ## Examples
